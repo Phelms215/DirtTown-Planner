@@ -40,6 +40,7 @@ public:
 
     // A blueprint: pieces relative to a point, to put down again somewhere else
     std::string Copy(const std::vector<uint32_t>& ids, double x, double z) const;
+    // y not a number: at no height yet, for Rest() in edit.h to bring down on the ground
     bool Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& drawing, std::vector<uint32_t>* out, std::string* why);
     static bool Read(const std::string& blueprint, std::map<uint32_t, Piece>* out, std::string* why);
 

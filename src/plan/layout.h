@@ -18,6 +18,7 @@ Spot Snap(const Thing& t, double x, double z, float yaw, const Pieces& all, doub
 std::vector<Spot> Row(const Thing& t, Dot from, Dot to, float yaw, const Pieces& all, double near_);
 // Things that lie flat and side by side fill a rectangle: pads, gravel
 std::vector<Spot> Fill(const Thing& t, Dot from, Dot to, const Pieces& all, double near_);
+bool Flat(const Thing& t);                                         // a pad or gravel: dragging makes a bigger one, and all of it lies at one height
 double Height(const Thing& t, const Spot& s, const Ground& g);     // the highest ground under it, 0 off the map
 
 struct Along { double x, z, ground, y; };
@@ -31,9 +32,11 @@ struct Course {                                                    // a road or 
 };
 // A road: a curve through the points, evened out until no part is steeper than its kind allows
 Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g);
-// A buried pipe or cable: straight from point to point. A drain keeps falling from its first point to its last
+// A buried pipe or cable: from point to point, bending on the way where the ground does. A drain keeps falling from its first point to its last
 Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join);
 
+struct Dirt { double dig = 0, fill = 0; };                         // m3, by the ground as it is now
+Dirt Earth(const Thing& t, const Piece& p, const Pieces& all, const Ground& g);      // to bring the ground level with a road or a pad
 double LineEnd(const Pieces& all, const Thing& t, const Piece& line, int end);      // how high a buried line's pipe lies at one end
 struct Warning { std::string text; double x, z; };
 std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g);

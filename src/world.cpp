@@ -88,7 +88,13 @@ static void Make() {
         } else if (Away(p.at[0], p.at[2]) < (t->h >= 5 ? FAR_ : NEAR_)) {
             char name[64]; snprintf(name, sizeof name, "box_%.2fx%.2fx%.2f", t->w, t->l, t->h);
             int model = t->model.empty() ? -1 : Model(t->model); if (model < 0) model = Made(name, plan::Frame(t->w, t->l, t->h), c);
-            list.push_back({ model, Upright(p.yaw, p.at[0], p.at[1], p.at[2]) });
+            double y = p.at[1];
+            if (plan::Flat(*t)) {                                  // a pad lies partly in the ground: seen on top of it, with a stake at each corner from the ground to its height
+                double high = y; static const std::vector<plan::Bar> BAR{ { { 0, 0, -.5 }, { 0, 0, .5 }, 1 } }; const int bar = Made("bar", BAR, c); const double s = std::sin(p.yaw), k = std::cos(p.yaw);
+                for (int i : { -1, 1 }) for (int j : { -1, 1 }) { const double a = i * t->w / 2, b = j * t->l / 2, x = p.at[0] + a * k + b * s, z = p.at[2] - a * s + b * k, g = Ground(x, z, y); high = std::max(high, g); if (std::fabs(g - y) > .1) Bar(bar, { x, std::min(g, y), z }, { x, std::max(g, y), z }, .02); }
+                y = high;
+            }
+            list.push_back({ model, Upright(p.yaw, p.at[0], y, p.at[2]) });
         }
     }
 }

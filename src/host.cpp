@@ -69,7 +69,10 @@ void Fill(const plan::Piece& p, PlanPiece* o) {
 void PriceFrom(double (*fn)(const char*)) { price_from = fn; }
 double Price(const std::string& item) { if (price_from) if (const double p = AskPrice(item.c_str()); std::isfinite(p) && p >= 0) return p; return kinds.Price(item); }
 std::vector<Line> Materials(const std::string& of) {
-    std::map<std::string, double> sum; for (const auto& [id, p] : pieces.All()) if (p.state != plan::State::built && (of.empty() || p.plan == of)) for (const plan::Need& n : kinds.Needs(p, pieces)) sum[n.item] += n.amount;
+    std::map<std::string, double> sum; for (const auto& [id, p] : pieces.All()) if (p.state != plan::State::built && (of.empty() || p.plan == of)) {
+        for (const plan::Need& n : kinds.Needs(p, pieces)) sum[n.item] += n.amount;
+        if (const plan::Thing* t = kinds.Find(p.type)) { const plan::Dirt d = plan::Earth(*t, p, pieces, ground); if (d.dig > .05) sum["dig_m3"] += d.dig; if (d.fill > .05) sum["fill_m3"] += d.fill; }
+    }
     std::vector<Line> v; for (const auto& [item, n] : sum) { const double c = Price(item); v.push_back({ item, kinds.Title(item), n, c < 0 ? -1 : c * n }); }
     std::stable_sort(v.begin(), v.end(), [](const Line& a, const Line& b) { return a.cost > b.cost; }); return v;
 }

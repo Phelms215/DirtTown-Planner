@@ -46,6 +46,26 @@ int main() {
         const Thing& m = K("water.main"); Lay(p, m, Pipe(m, { { 0, 90 }, { 50, 90 } }, all, slope, 2)); std::vector<uint32_t> pts; for (const auto& [i, q] : all.All()) if (q.type == "water.main") pts.push_back(i); Shift(p, pts, 100, 0, 0);
         for (const auto& [i, q] : all.All()) if (q.type == "water.main") CHECK(Near(q.more.Numbers("y")[0], 10 - 1.2));
     }
+    {   // raising and lowering: what joins comes along, a wire stays on its poles
+        Pieces all; Pen p{ all, c, flat, "" }; const Thing &m = K("water.main"), &gas = K("gas.main"); Lay(p, m, Pipe(m, { { 0, 0 }, { 50, 0 }, { 50, 50 } }, all, flat, 2)); Lay(p, gas, Pipe(gas, { { 25, -20 }, { 25, 20 } }, all, flat, 2));
+        CHECK(Check(c, all, flat).size() == 1); uint32_t g1 = 0, w1 = 0; for (const auto& [i, q] : all.All()) { if (q.type == "gas.main") g1 = i; if (q.type == "water.main" && !w1) w1 = i; }
+        Sink(p, { w1 }, -.6); CHECK(Check(c, all, flat).empty()); std::vector<double> ys; for (const auto& [i, q] : all.All()) if (q.type == "water.main") for (double y : q.more.Numbers("y")) ys.push_back(y);
+        CHECK(ys.size() == 4 && Near(ys[0], -1.8) && Near(ys[1], -1.8) && Near(ys[2], -1.8) && Near(ys[3], -1.2)); CHECK(Run(p, w1).size() == 2 && Run(p, g1).size() == 1);
+        for (int i = 0; i < 20; i++) Sink(p, { g1 }, .1); bool said = false; for (const Warning& w : Check(c, all, flat)) said |= w.text.find("above the ground") != std::string::npos; CHECK(said);
+        StandRow(p, K("power.pole"), Row(K("power.pole"), { 100, 0 }, { 100, 90 }, 0, all, .6), nullptr); uint32_t w = 0; for (const auto& [i, q] : all.All()) if (q.type == "power.line") w = i; CHECK(Run(p, w).size() == 5);
+        const std::string was = all.Save(); Sink(p, { w }, -1); CHECK(all.Save() == was); const uint32_t pole = all.Get(w)->ends[0]; Sink(p, { pole }, .5); CHECK(Near(all.Get(pole)->at[1], .5));
+    }
+    {   // a pad is level, on a slope as well: as much to dig as to fill. It stays so when moved, and what is put next to it is as high
+        Pieces all; Pen p{ all, c, slope, "" }; const Thing& pad = K("concrete.slab.pad"); CHECK(StandPad(p, pad, Fill(pad, { 0, 0 }, { 9, 6 }, all, .6)) == 12); std::vector<uint32_t> ids; double y = all.All().begin()->second.at[1]; Dirt d;
+        for (const auto& [i, q] : all.All()) { ids.push_back(i); CHECK(Near(q.at[1], y)); const Dirt e = Earth(pad, q, all, slope); d.dig += e.dig; d.fill += e.fill; } CHECK(d.dig > 1 && std::fabs(d.dig - d.fill) < 1e-6);
+        Shift(p, ids, 20, 3, 1.57079633f); const double y2 = all.All().begin()->second.at[1]; for (const auto& [i, q] : all.All()) CHECK(Near(q.at[1], y2)); CHECK(std::fabs(y2 - y - 2) < 1e-4);
+        const Piece near_ = all.All().begin()->second; CHECK(StandPad(p, pad, { { near_.at[0] - 3, near_.at[2], 0 } }) == 1); for (const auto& [i, q] : all.All()) CHECK(Near(q.at[1], y2));
+        // copied to flat ground: level and on it. A pipe keeps its depth, a pole its foot
+        const Thing& m = K("water.main"); Lay(p, m, Pipe(m, { { 60, 0 }, { 90, 0 } }, all, slope, 2)); uint32_t w = 0; for (const auto& [i, q] : all.All()) if (q.type == "water.main") w = i; Sink(p, { w }, -.3); ids.push_back(w); ids.push_back(Stand(p, K("power.pole"), { 70, 20, 0 }));
+        const std::string text2 = Print(p, ids, 0, 0); Pieces there; Pen q2{ there, c, flat, "" }; std::vector<uint32_t> out; CHECK(there.Paste(text2, 5, NAN, 5, 0, "", &out, &why)); Rest(q2, out);
+        double pads = 0; for (const auto& [i, q] : there.All()) { CHECK(!q.more.Find("over") && !q.more.Find("under")); if (q.type == pad.type) pads = std::max(pads, std::fabs(q.at[1])); if (q.type == "power.pole") CHECK(Near(q.at[1], 0)); if (q.type == POINT) CHECK(Near(q.at[1], -1.5)); if (q.type == m.type) CHECK(Near(q.more.Numbers("y")[0], -1.5) && Near(q.more.Numbers("y")[1], -1.5)); } CHECK(pads < .2);
+        Pieces high; CHECK(high.Paste(text2, 5, 40, 5, 0, "", nullptr, &why)); for (const auto& [i, q] : high.All()) CHECK(!q.more.Find("over") && !q.more.Find("under"));
+    }
     {   // what was built goes with the game's save
         Pieces all; Pen p{ all, c, flat, "" }; const uint32_t a = Stand(p, K("power.pole"), { 0, 0, 0 }), b = Stand(p, K("power.pole"), { 40, 0, 0 }); all.Turn(a, State::built); all.Settle(); all.Turn(b, State::built); all.Turn(a, State::damaged);
         Pieces again; CHECK(again.Load(all.Save(), &why)); CHECK(again.Revert() == 2 && again.Get(a)->state == State::built && again.Get(b)->state == State::planned); CHECK(again.Revert() == 0);

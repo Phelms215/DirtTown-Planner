@@ -40,6 +40,19 @@ std::vector<Spot> Fill(const Thing& t, Dot from, Dot to, const Pieces& all, doub
     for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { const double a = i * sx, b = j * sz; out.push_back({ first.x + a * c + b * s, first.z - a * s + b * c, first.yaw }); }
     return out;
 }
+bool Flat(const Thing& t) { return t.shape == Shape::thing && !t.free && t.step <= 0 && t.w == t.l && t.h <= .2; }
+// A strip w wide from one place to the other, at these heights at its ends: looked at in nine spots
+static void Strip(const Ground& g, double w, double ax, double ay, double az, double bx, double by, double bz, Dirt* d) {
+    const double m = std::hypot(bx - ax, bz - az); if (m < 1e-6) return;
+    const double nx = (bz - az) / m, nz = -(bx - ax) / m;
+    for (double q : { 1. / 6, .5, 5. / 6 }) for (double o : { -1. / 3, 0., 1. / 3 }) if (const double up = ay + (by - ay) * q - g(ax + (bx - ax) * q + nx * o * w, az + (bz - az) * q + nz * o * w); std::isfinite(up)) (up > 0 ? d->fill : d->dig) += std::fabs(up) * w * m / 9;
+}
+Dirt Earth(const Thing& t, const Piece& p, const Pieces& all, const Ground& g) {
+    Dirt d;
+    if (t.shape == Shape::road && p.ends.size() == 2) { const Piece *a = all.Get(p.ends[0]), *b = all.Get(p.ends[1]); if (a && b) Strip(g, t.w, a->at[0], a->at[1], a->at[2], b->at[0], b->at[1], b->at[2], &d); }
+    else if (Flat(t) && p.ends.empty()) { const double s = std::sin(p.yaw) * t.l / 2, c = std::cos(p.yaw) * t.l / 2; Strip(g, t.w, p.at[0] - s, p.at[1], p.at[2] - c, p.at[0] + s, p.at[1], p.at[2] + c, &d); }
+    return d;
+}
 double Height(const Thing& t, const Spot& s, const Ground& g) {
     double high = -1e9; const double c = std::cos(s.yaw), n = std::sin(s.yaw);
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const double a = i * t.w / 2, b = j * t.l / 2, y = g(s.x + a * c + b * n, s.z - a * n + b * c); if (std::isfinite(y)) high = std::max(high, y); }
@@ -88,7 +101,7 @@ Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
         }
         if (worst < 1e-3) break;
     }
-    Measure(c, t.w); return c;
+    Measure(c, t.w); Dirt d; for (size_t i = 0; i + 1 < n; i++) Strip(g, t.w, c.p[i].x, c.p[i].y, c.p[i].z, c.p[i + 1].x, c.p[i + 1].y, c.p[i + 1].z, &d); c.cut = d.dig; c.fill = d.fill; return c;
 }
 Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join) {
     Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .25) q.push_back(d);
@@ -108,7 +121,14 @@ Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
     Join(q.front(), &c.first, &c.first_line); Join(q.back(), &c.last, &c.last_line);
     if (c.first == c.last) c.last = 0;
     if (c.first_line == c.last_line) c.last_line = 0;
-    for (const Dot& d : q) { const double y = g(d.x, d.z); if (!std::isfinite(y)) { c.off = true; continue; } c.p.push_back({ d.x, d.z, y, y - t.depth }); }
+    double long_ = 0; for (size_t i = 0; i + 1 < q.size(); i++) long_ += std::hypot(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z);
+    const double each = std::max(2., long_ / 600); std::vector<bool> bend;      // looked at every 2 m. bend: a point the player clicked
+    auto Put = [&](double x, double z, bool b) { const double y = g(x, z); if (!std::isfinite(y)) { c.off = true; return; } c.p.push_back({ x, z, y, y - t.depth }); bend.push_back(b); };
+    for (size_t i = 0; i < q.size(); i++) {
+        Put(q[i].x, q[i].z, true); if (i + 1 == q.size()) break;
+        const double m = std::hypot(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z); const int n = (int)std::ceil(m / each - 1e-6);
+        for (int k = 1; k < n; k++) Put(q[i].x + (q[i + 1].x - q[i].x) * k / n, q[i].z + (q[i + 1].z - q[i].z) * k / n, false);
+    }
     if (c.p.size() < 2) { Course none; none.off = c.off; return none; }
     auto Meet = [&](uint32_t id, uint32_t line, Along& w) {        // where it joins a pipe it lies as deep as that one
         if (id && pieces.at(id).type == POINT) w.y = pieces.at(id).at[1];
@@ -116,6 +136,15 @@ Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
     };
     Meet(c.first, c.first_line, c.p.front()); Meet(c.last, c.last_line, c.p.back());
     if (t.fall > 0) for (size_t i = 1; i < c.p.size(); i++) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y - t.fall * Gap(c, i - 1));      // a drain only ever goes down
+    // one straight pipe for as far as it stays within a hand of where it should lie
+    std::vector<bool> keep(c.p.size(), false); std::vector<std::pair<size_t, size_t>> todo; size_t was = 0; keep[0] = true;
+    for (size_t i = 1; i < c.p.size(); i++) if (bend[i] || i + 1 == c.p.size()) { keep[i] = true; todo.push_back({ was, i }); was = i; }
+    while (!todo.empty()) {
+        const auto [a, b] = todo.back(); todo.pop_back(); double most = .25; size_t at = 0; const double m = std::max(1e-6, std::hypot(c.p[b].x - c.p[a].x, c.p[b].z - c.p[a].z));
+        for (size_t i = a + 1; i < b; i++) if (const double off = std::fabs(c.p[a].y + (c.p[b].y - c.p[a].y) * std::hypot(c.p[i].x - c.p[a].x, c.p[i].z - c.p[a].z) / m - c.p[i].y); off > most) { most = off; at = i; }
+        if (at) { keep[at] = true; todo.push_back({ a, at }); todo.push_back({ at, b }); }
+    }
+    size_t n = 0; for (size_t i = 0; i < c.p.size(); i++) if (keep[i]) c.p[n++] = c.p[i]; c.p.resize(n);
     Measure(c, std::max(.4, t.w + .3)); return c;
 }
 
@@ -146,6 +175,11 @@ std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g)
     }
     auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? LineEnd(all, *e.t, *e.p, 0) * (1 - q) + LineEnd(all, *e.t, *e.p, 1) * q : 0; };
     for (const Seg& e : segs) if (open(e.p) && e.t->fall > 0) if (const double m = Length(*e.p, all); m > 1 && std::fabs(Under(e, 1) - Under(e, 0)) < e.t->fall * m * .9) { snprintf(s, sizeof s, "%s is too flat to drain", Short(e.t->title).c_str()); say((e.a->at[0] + e.b->at[0]) / 2, (e.a->at[2] + e.b->at[2]) / 2); }
+    for (const Seg& e : segs) if (open(e.p) && e.t->depth > 0) {      // in a trench that is dug it may lie open: only what hangs in the air counts
+        const int n = std::clamp((int)(Length(*e.p, all) / 3), 1, 60); double most = .3, bx = 0, bz = 0;
+        for (int k = 0; k <= n; k++) { const double q = (double)k / n, x = e.a->at[0] + (e.b->at[0] - e.a->at[0]) * q, z = e.a->at[2] + (e.b->at[2] - e.a->at[2]) * q, up = Under(e, q) - g(x, z); if (up > most) { most = up; bx = x; bz = z; } }
+        if (most > .3) { snprintf(s, sizeof s, "%s is %.1f m above the ground here", Short(e.t->title).c_str(), most); say(bx, bz); }
+    }
     for (size_t i = 0; i < segs.size(); i++) for (size_t j = i + 1; j < segs.size(); j++) {
         const Seg &e = segs[i], &o = segs[j]; if (!open(e.p) && !open(o.p)) continue;
         const bool re = e.t->shape == Shape::road, ro = o.t->shape == Shape::road, be = e.t->depth > 0, bo = o.t->depth > 0; if (re != ro || be != bo) continue;      // a wire may cross a road, and a pipe may pass under one

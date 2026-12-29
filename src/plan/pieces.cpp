@@ -111,12 +111,14 @@ std::string Pieces::Copy(const std::vector<uint32_t>& ids, double x, double z) c
 bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& drawing, std::vector<uint32_t>* out, std::string* why) {
     std::map<uint32_t, Piece> all; if (!Read(blueprint, &all, why)) return false;
     if (all.empty()) { if (why) *why = "there is nothing in it"; return false; }
+    const bool rest = std::isnan(y); if (rest) y = 0;
     std::map<uint32_t, uint32_t> now; for (const auto& [i, p] : all) now[i] = next++;      // new numbers for all first, as a piece may join a later one
     const double s = std::sin(yaw), c = std::cos(yaw);
     for (auto& [i, p] : all) {
         const double px = p.at[0], pz = p.at[2];
         if (p.ends.empty()) { p.at[0] = x + px * c + pz * s; p.at[1] += y; p.at[2] = z - px * s + pz * c; p.yaw = std::remainder(p.yaw + yaw, 6.2831853f); }
         if (const std::vector<double> d = p.more.Numbers("y"); d.size() == 2) p.more.Set("y", Array{ d[0] + y, d[1] + y });
+        if (!rest) { p.more.Drop("over"); p.more.Drop("under"); }
         p.id = now[i]; p.plan = drawing; p.state = State::planned;
         for (uint32_t& e : p.ends) e = now[e];
         if (out) out->push_back(p.id);

@@ -88,7 +88,7 @@ typedef struct PlannerApi {
 
     // ---- blueprints, as text
     int (*Copy)(const uint32_t* ids, int n, double x, double z, char* out, int room);         // returns its length, 0 when there is no room
-    int (*Paste)(const char* blueprint, double x, double y, double z, float yaw, const char* drawing, char* why, int n);      // returns how many pieces. 0: `why` says why not
+    int (*Paste)(const char* blueprint, double x, double y, double z, float yaw, const char* drawing, char* why, int n);      // returns how many pieces. 0: `why` says why not. y as NAN: each lands on the ground
 
     // ---- the window
     int (*IsOpen)(void);

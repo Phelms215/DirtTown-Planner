@@ -34,5 +34,12 @@ int main() {
     { Pieces all; const uint32_t a = Stand(all, K("power.pole"), 0, 0), b = Stand(all, K("power.pole"), 0, 90); Piece l; l.type = "power.line"; l.ends = { a, b }; all.Add(l); auto w = Check(c, all, flat); Show("long span", w); CHECK(Says(w, "90 m long. The most is 75 m")); }
     { Pieces all; Stand(all, K("site.gravel"), 0, 0); Stand(all, K("station.breaker"), 0, 0); CHECK(Check(c, all, flat).empty()); Stand(all, K("station.transformer"), 1, 0); auto w = Check(c, all, flat); Show("same spot", w); CHECK(Says(w, "same spot")); }
     { Pieces all; Stand(all, K("building.large"), 0, 0); Stand(all, K("power.generator"), 5, 5); CHECK(Says(Check(c, all, flat), "same spot")); }      // a small thing wholly inside a large one
+    {   // a pipe bends with the ground and never comes out of it. A drain through the same hill only falls
+        const Ground dip = [](double x, double) { return x > 40 && x < 60 ? -3 * std::sin((x - 40) / 20 * 3.14159265) : 0.; }; Pieces none; const Thing &m = *c.Find("water.main"), &d = *c.Find("sewer.main");
+        const Course a = Pipe(m, { { 0, 0 }, { 100, 0 } }, none, dip, 2); CHECK(a.p.size() > 4 && a.p.size() < 14); 
+        for (double x = 1; x < 100; x += 1) for (size_t i = 0; i + 1 < a.p.size(); i++) if (x >= a.p[i].x && x <= a.p[i + 1].x) { const double y = a.p[i].y + (a.p[i + 1].y - a.p[i].y) * (x - a.p[i].x) / (a.p[i + 1].x - a.p[i].x); CHECK(std::fabs(dip(x, 0) - m.depth - y) < .45); }
+        const Course b = Pipe(d, { { 0, 0 }, { 100, 0 } }, none, dip, 2); for (size_t i = 0; i + 1 < b.p.size(); i++) CHECK(b.p[i].y - b.p[i + 1].y >= d.fall * (b.p[i + 1].x - b.p[i].x) - 1e-9);
+        const Course s = Pipe(m, { { 0, 0 }, { 100, 0 } }, none, [](double x, double) { return x * .1; }, 2); CHECK(s.p.size() == 2);
+    }
     return Done();
 }

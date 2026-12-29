@@ -9,9 +9,14 @@ uint32_t Stand(Pen& p, const Thing& t, const Spot& s);             // the one th
 uint32_t String(Pen& p, const Thing& line, uint32_t a, uint32_t b, std::string* why);
 int StandRow(Pen& p, const Thing& t, const std::vector<Spot>& row, std::string* why);      // with the line its kind has between them. Returns how many stand
 int Lay(Pen& p, const Thing& t, const Course& c);                  // a road or a buried pipe. Returns how many stretches
+int StandPad(Pen& p, const Thing& t, const std::vector<Spot>& spots);      // flat things side by side, all at one height: that of the pad they touch, or half in and half out of the ground
 uint32_t Split(Pen& p, uint32_t line, double x, double z);         // puts a point in a line, for another to join it there
 Dot Middle(const Pieces& all, const std::vector<uint32_t>& ids);
 // Moves and turns pieces about their middle. Each keeps its height over the ground, and lines follow their ends
 void Shift(Pen& p, const std::vector<uint32_t>& ids, double dx, double dz, float turn);
+void Sink(Pen& p, const std::vector<uint32_t>& ids, double up);    // raises them, or lowers them when it is below 0. Pipes that join there come along. Wires hang from their poles and stay
+std::vector<uint32_t> Run(const Pen& p, uint32_t line);            // all of the road, pipe or wire this stretch belongs to, and the poles a wire hangs on
+std::string Print(const Pen& p, const std::vector<uint32_t>& ids, double x, double z);      // a blueprint that knows how each lies to the ground
+void Rest(Pen& p, const std::vector<uint32_t>& ids);              // brings what was pasted at no height down on the ground
 float TurnStep(const Pen& p, const std::vector<uint32_t>& ids);    // 15 degrees, or a quarter turn when something in it sits on the grid
 }
