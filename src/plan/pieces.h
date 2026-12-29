@@ -56,6 +56,7 @@ class History {
 public:
     void Begin(const Pieces& all);
     bool End(const Pieces& all);                                   // false: nothing changed, so there is nothing to undo
+    void Merge();                                                  // the last two become one, as turning a wheel is one thing done
     bool Undo(Pieces& all);
     bool Redo(Pieces& all);
     size_t Undos() const { return done.size(); }

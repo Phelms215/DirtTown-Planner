@@ -147,6 +147,11 @@ void History::Apply(Pieces& all, const Step& s, bool back) {
     }
     all.Sweep();
 }
+void History::Merge() {
+    if (done.size() < 2) return;
+    Step last = std::move(done.back()); done.pop_back(); Step& s = done.back();
+    for (auto& [id, w] : last) if (const auto i = s.find(id); i == s.end()) s[id] = std::move(w); else { i->second.has = w.has; i->second.after = std::move(w.after); }
+}
 bool History::Undo(Pieces& all) { if (done.empty()) return false; Apply(all, done.back(), true); undone.push_back(std::move(done.back())); done.pop_back(); return true; }
 bool History::Redo(Pieces& all) { if (undone.empty()) return false; Apply(all, undone.back(), false); done.push_back(std::move(undone.back())); undone.pop_back(); return true; }
 }

@@ -134,7 +134,11 @@ static void Pieces(ImDrawList* dl, const View& v, uint32_t at) {
     }
 }
 
-static void Lift(double up) { Edit([&] { plan::Pen p = host::Pen(); plan::Sink(p, Picked(), up); }); }
+static void Lift(double up) {
+    static std::set<uint32_t> what; static unsigned when = 0, change = 0; const bool on = what == picked && change == pieces.Changes() && frames - when < 120; const size_t had = history.Undos();
+    Edit([&] { plan::Pen p = host::Pen(); plan::Sink(p, Picked(), up); }); if (on && history.Undos() > had) history.Merge();      // one undo for all of it
+    what = picked; when = frames; change = pieces.Changes();
+}
 // How the selected pieces lie to the ground, in words. "" when it says nothing, as for a wire
 static std::string Level() {
     double lo = 1e9, hi = -1e9; int pipes = 0, roads = 0, things = 0; char s[80];
@@ -182,7 +186,7 @@ static void Map(ImVec2 size) {
 
     const bool down = over && ImGui::IsMouseClicked(ImGuiMouseButton_Left), up = ImGui::IsMouseReleased(ImGuiMouseButton_Left), typing = io.WantTextInput;
     const bool right = over && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16;      // a click, not the end of moving the map
-    auto Key = [&](ImGuiKey key, bool ctrl = false) { return !typing && io.KeyCtrl == ctrl && ImGui::IsKeyPressed(key, false); };
+    auto Key = [&](ImGuiKey key, bool ctrl = false) { return over && !typing && io.KeyCtrl == ctrl && ImGui::IsKeyPressed(key, false); };      // only with the mouse on the map, so a name typed beside its box turns nothing
     if (down) { dragging = true; dx0 = mx; dz0 = mz; }
     char tip[200] = "";
     if (Key(ImGuiKey_Z, true) || Key(ImGuiKey_Y, true)) { if (ImGui::IsKeyPressed(ImGuiKey_Z, false)) history.Undo(pieces); else history.Redo(pieces); std::erase_if(picked, [](uint32_t id) { return !pieces.Get(id); }); if (!pieces.Get(from)) from = 0; }
@@ -232,8 +236,13 @@ static void Map(ImVec2 size) {
         if (down) { std::string why; const double y = host::ground(x, z); if (!std::isfinite(y)) why = "That is off the map"; else { std::vector<uint32_t> ids; Edit([&] { if (pieces.Paste(print_text, x, NAN, z, turn, host::drawing, &ids, &why)) { plan::Pen p = host::Pen(); plan::Rest(p, ids); } }); picked = { ids.begin(), ids.end() }; } if (!why.empty()) host::ml->Toast(why.c_str()); }
         if (right) Take(SELECT);
     } else if (tool == MEASURE) {
-        snprintf(tip, sizeof tip, "Drag from one place to another");
-        if (dragging) { const double a = host::ground(dx0, dz0), b = host::ground(mx, mz), m = std::hypot(mx - dx0, mz - dz0); dl->AddLine(v.To(dx0, dz0), io.MousePos, paper::kInk, 2.5f); dl->AddCircleFilled(v.To(dx0, dz0), 4, paper::kInk); if (std::isfinite(a) && std::isfinite(b)) snprintf(tip, sizeof tip, "%.1f m, %.1f m %s, %.1f%%", m, std::fabs(b - a), b >= a ? "up" : "down", m > .1 ? std::fabs(b - a) / m * 100 : 0); else snprintf(tip, sizeof tip, "%.1f m", m); }
+        static Dot a{}, b{}; static uintptr_t of = 0; if (dragging) { a = { dx0, dz0 }; b = { mx, mz }; of = std::hypot(mx - dx0, mz - dz0) * zoom > 4 ? host::site : 0; }      // it stays until the next one
+        if (of != host::site) snprintf(tip, sizeof tip, "Drag from one place to another");
+        else {
+            const ImVec2 p = v.To(a.x, a.z), q = v.To(b.x, b.z); const double ya = host::ground(a.x, a.z), yb = host::ground(b.x, b.z), m = std::hypot(b.x - a.x, b.z - a.z); char s[96];
+            if (std::isfinite(ya + yb)) snprintf(s, sizeof s, "%.1f m, %.1f m %s, %.1f%%", m, std::fabs(yb - ya), yb >= ya ? "up" : "down", m > .1 ? std::fabs(yb - ya) / m * 100 : 0); else snprintf(s, sizeof s, "%.1f m", m);
+            dl->AddLine(p, q, paper::kInk, 2.5f); dl->AddCircleFilled(p, 4, paper::kInk); dl->AddCircleFilled(q, 4, paper::kInk); Label(dl, ImVec2((p.x + q.x) / 2, (p.y + q.y) / 2 + 8 * k), s);
+        }
         if (right) Take(SELECT);
     } else {                                                       // selecting, and moving what is selected
         if (down && at && pieces.Get(at)->ends.size() == 2 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { const plan::Pen p = host::Pen(); if (!io.KeyShift) picked.clear(); for (uint32_t id : plan::Run(p, at)) picked.insert(id); dragging = moving = false; }
@@ -325,19 +334,20 @@ static void Selected(float w) {
     if (!level.empty()) { if (paper::Button("Raise", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) Lift(ImGui::GetIO().KeyShift ? .5 : .1); ImGui::SameLine(0, 5 * k); if (paper::Button("Lower", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) Lift(ImGui::GetIO().KeyShift ? -.5 : -.1); }
     const bool all_built = built == picked.size(); if (paper::Button(all_built ? "Not built yet" : "It is built", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) Edit([&] { for (uint32_t id : Picked()) pieces.Turn(id, all_built ? State::planned : State::built); });
     ImGui::SameLine(0, 5 * k); if (paper::Button("Delete", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) Edit([] { for (uint32_t id : Picked()) pieces.Remove(id); });
+    if (std::any_of(picked.begin(), picked.end(), [](uint32_t id) { const Piece* p = pieces.Get(id); return p && p->plan != host::drawing; }) && paper::Button(("Put on " + host::drawing).c_str(), ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k)) Edit([] { for (uint32_t id : Picked()) if (Piece* p = pieces.Edit(id)) p->plan = host::drawing; });
     ImGui::Dummy(ImVec2(0, 2 * k)); Type("##print", "Blueprint name", print_name, sizeof print_name, w);
     if (paper::Button("Save as blueprint", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k)) { const Dot m = plan::Middle(pieces, Picked()); std::string why; if (host::Keep(print_name, plan::Print(host::Pen(), Picked(), m.x, m.z), &why)) { host::ml->Toast("Blueprint saved"); *print_name = 0; } else host::ml->Toast(why.c_str()); }
 }
 static void Lists() {
     const float k = paper::S(), w = ImGui::GetContentRegionAvail().x - 4 * k, half = (w - 5 * k) / 2; char b[96]; ImGui::PushItemWidth(w);
     Selected(w);
-    paper::Sub("Drawings"); static bool renaming = false;
+    paper::Sub("Drawings"); static bool renaming = false, ready = false;
     for (const std::string& d : host::Drawings()) { const bool shown = !host::hidden_drawings.count(d); const int hit = Pick(d.c_str(), d, d == host::drawing, 0, 0, &shown); if (hit == 1) { host::drawing = d; renaming = false; } if (hit == 2) { if (shown) host::hidden_drawings.insert(d); else host::hidden_drawings.erase(d); world::Again(); } }
     if (renaming) {
-        const bool done = Type("##drawing", "New name", drawing_name, sizeof drawing_name, w); if ((paper::Button("Save the name", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k) || done) && *drawing_name) { const std::string to = drawing_name, was = host::drawing; Edit([&] { std::vector<uint32_t> ids; for (const auto& [id, p] : pieces.All()) if (p.plan == was) ids.push_back(id); for (uint32_t id : ids) pieces.Edit(id)->plan = to; }); host::drawing = to; renaming = false; }
+        if (ready) { ImGui::SetKeyboardFocusHere(); ready = false; } const bool done = Type("##drawing", "New name", drawing_name, sizeof drawing_name, w); if ((paper::Button("Save the name", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k) || done) && *drawing_name) { const std::string to = drawing_name, was = host::drawing; Edit([&] { std::vector<uint32_t> ids; for (const auto& [id, p] : pieces.All()) if (p.plan == was) ids.push_back(id); for (uint32_t id : ids) pieces.Edit(id)->plan = to; }); host::drawing = to; renaming = false; }
     } else {
         if (paper::Button("New", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) { const auto names = host::Drawings(); int n = 1; while (names.count("Drawing " + std::to_string(n))) n++; host::drawing = "Drawing " + std::to_string(n); }
-        ImGui::SameLine(0, 5 * k); if (paper::Button("Rename", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) { renaming = true; snprintf(drawing_name, sizeof drawing_name, "%s", host::drawing.c_str()); }
+        ImGui::SameLine(0, 5 * k); if (paper::Button("Rename", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) { renaming = ready = true; snprintf(drawing_name, sizeof drawing_name, "%s", host::drawing.c_str()); }
     }
     paper::Sub("Materials"); { const char* const L[] = { "All drawings", "This one" }; const int hit = paper::ButtonRow(L, all_drawings ? 0 : 1, 100); if (hit >= 0) all_drawings = hit == 0; } ImGui::Dummy(ImVec2(0, 3 * k));
     double cost = 0; bool unknown = false; if (materials.empty()) paper::Dim("Nothing is planned yet");

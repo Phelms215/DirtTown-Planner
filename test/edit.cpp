@@ -48,6 +48,7 @@ int main() {
     }
     {   // raising and lowering: what joins comes along, a wire stays on its poles
         Pieces all; Pen p{ all, c, flat, "" }; const Thing &m = K("water.main"), &gas = K("gas.main"); Lay(p, m, Pipe(m, { { 0, 0 }, { 50, 0 }, { 50, 50 } }, all, flat, 2)); Lay(p, gas, Pipe(gas, { { 25, -20 }, { 25, 20 } }, all, flat, 2));
+        { Pieces a2 = all; Pen p2{ a2, c, flat, "" }; History h; const std::string was2 = a2.Save(); std::vector<uint32_t> one{ a2.All().rbegin()->first }; for (int i = 0; i < 3; i++) { h.Begin(a2); Sink(p2, one, .1); h.End(a2); if (i) h.Merge(); } const std::string now2 = a2.Save(); CHECK(h.Undos() == 1 && now2 != was2 && h.Undo(a2) && a2.Save() == was2 && h.Redo(a2) && a2.Save() == now2); }
         CHECK(Check(c, all, flat).size() == 1); uint32_t g1 = 0, w1 = 0; for (const auto& [i, q] : all.All()) { if (q.type == "gas.main") g1 = i; if (q.type == "water.main" && !w1) w1 = i; }
         Sink(p, { w1 }, -.6); CHECK(Check(c, all, flat).empty()); std::vector<double> ys; for (const auto& [i, q] : all.All()) if (q.type == "water.main") for (double y : q.more.Numbers("y")) ys.push_back(y);
         CHECK(ys.size() == 4 && Near(ys[0], -1.8) && Near(ys[1], -1.8) && Near(ys[2], -1.8) && Near(ys[3], -1.2)); CHECK(Run(p, w1).size() == 2 && Run(p, g1).size() == 1);

@@ -165,14 +165,19 @@ std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g)
         else things.push_back({ &p, t });
     }
     auto open = [](const Piece* p) { return p->state == State::planned; };
+    struct Spot_ { double much, x, z, most, lx, lz; }; std::vector<Spot_> steep, fill, cut;      // lx, lz: the last stretch that counted to it
+    auto worst = [](std::vector<Spot_>& v, double much, double x, double z, double most) { for (Spot_& w : v) if (std::hypot(w.lx - x, w.lz - z) < 25 && w.most == most) { w.lx = x; w.lz = z; if (much > w.much) { w.much = much; w.x = x; w.z = z; } return; } v.push_back({ much, x, z, most, x, z }); };
     for (const Seg& e : segs) if (open(e.p)) {
         const double m = std::max(.1, std::hypot(e.b->at[0] - e.a->at[0], e.b->at[2] - e.a->at[2])), x = (e.a->at[0] + e.b->at[0]) / 2, z = (e.a->at[2] + e.b->at[2]) / 2, y = g(x, z);
         if (e.t->reach > 0 && m > e.t->reach + .05) { snprintf(s, sizeof s, "%s is %.0f m long. The most is %.0f m", Short(e.t->title).c_str(), m, e.t->reach); say(x, z); }
-        if (e.t->shape == Shape::road) {
-            if (const double up = std::fabs(e.b->at[1] - e.a->at[1]) / m; e.t->grade > 0 && up > e.t->grade + .005) { snprintf(s, sizeof s, "Road is too steep: %.0f%%. The most is %.0f%%", up * 100, e.t->grade * 100); say(x, z); }
-            if (const double d = (e.a->at[1] + e.b->at[1]) / 2 - y; std::fabs(d) > 1.5) { snprintf(s, sizeof s, d > 0 ? "Road needs %.1f m of fill here" : "Road needs a %.1f m deep cut here", std::fabs(d)); say(x, z); }
+        if (e.t->shape == Shape::road) {                           // each 5 m of a long hill is one warning, at its worst place
+            if (const double up = std::fabs(e.b->at[1] - e.a->at[1]) / m; e.t->grade > 0 && up > e.t->grade + .005) worst(steep, up, x, z, e.t->grade);
+            if (const double d = (e.a->at[1] + e.b->at[1]) / 2 - y; std::fabs(d) > 1.5) worst(d > 0 ? fill : cut, std::fabs(d), x, z, 0);
         }
     }
+    for (const Spot_& w : steep) { snprintf(s, sizeof s, "Road is too steep: %.0f%%. The most is %.0f%%", w.much * 100, w.most * 100); say(w.x, w.z); }
+    for (const Spot_& w : fill) { snprintf(s, sizeof s, "Road needs up to %.1f m of fill here", w.much); say(w.x, w.z); }
+    for (const Spot_& w : cut) { snprintf(s, sizeof s, "Road needs up to %.1f m of digging here", w.much); say(w.x, w.z); }
     auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? LineEnd(all, *e.t, *e.p, 0) * (1 - q) + LineEnd(all, *e.t, *e.p, 1) * q : 0; };
     for (const Seg& e : segs) if (open(e.p) && e.t->fall > 0) if (const double m = Length(*e.p, all); m > 1 && std::fabs(Under(e, 1) - Under(e, 0)) < e.t->fall * m * .9) { snprintf(s, sizeof s, "%s is too flat to drain", Short(e.t->title).c_str()); say((e.a->at[0] + e.b->at[0]) / 2, (e.a->at[2] + e.b->at[2]) / 2); }
     for (const Seg& e : segs) if (open(e.p) && e.t->depth > 0) {      // in a trench that is dug it may lie open: only what hangs in the air counts
