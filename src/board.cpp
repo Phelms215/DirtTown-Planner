@@ -165,7 +165,7 @@ static std::string Level() {
         for (double q : { 0., .25, .5, .75, 1. }) if (const double y = ya + (yb - ya) * q - host::ground(a->at[0] + (b->at[0] - a->at[0]) * q, a->at[2] + (b->at[2] - a->at[2]) * q); std::isfinite(y)) { lo = std::min(lo, y); hi = std::max(hi, y); }
     }
     if (hi < lo || (pipes > 0) + (roads > 0) + (things > 0) != 1) return "";
-    if (pipes) { if (hi - lo < .1) snprintf(s, sizeof s, "%.1f m deep", -lo); else snprintf(s, sizeof s, "%.1f to %.1f m deep", -hi, -lo); return s; }
+    if (pipes) { if (hi - lo < .1 && hi <= .05) snprintf(s, sizeof s, "%.1f m deep", -lo); else if (hi > .05) snprintf(s, sizeof s, lo < 0 ? "%.1f m, and %.1f m in the air" : "%.1f m in the air", lo < 0 ? -lo : hi, hi); else snprintf(s, sizeof s, "%.1f to %.1f m deep", -hi, -lo); return s; }
     if (roads) { if (hi < .05 && lo > -.05) return "level with it"; if (lo > -.05) snprintf(s, sizeof s, "fill up to %.1f m", hi); else if (hi < .05) snprintf(s, sizeof s, "dig up to %.1f m", -lo); else snprintf(s, sizeof s, "fill %.1f, dig %.1f m", hi, -lo); return s; }
     if (std::max(std::fabs(hi), std::fabs(lo)) < .05) return "on it"; const double y = std::fabs(hi) > std::fabs(lo) ? hi : lo; snprintf(s, sizeof s, "%.1f m %s it", std::fabs(y), y > 0 ? "above" : "below"); return s;
 }

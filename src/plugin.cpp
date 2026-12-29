@@ -17,8 +17,9 @@ static void Tick(uintptr_t site) {
     if (host::map.empty()) return;
     double at[3]; if (ml->PlayerPos(site, at)) memcpy(host::me, at, sizeof at);
     host::Tick(site);
-    if (ml->KeyPressed(MOD, "open")) board::Show(!board::IsOpen());
-    if (ml->KeyPressed(MOD, "holograms")) { host::holograms = !host::holograms; host::ViewChanged(); ml->Toast(host::holograms ? "Holograms on" : "Holograms off"); }
+    const bool open = ml->KeyPressed(MOD, "open"), see = ml->KeyPressed(MOD, "holograms");      // F6 is heard with Shift held as well, so Shift + F6 would be both
+    if (open && !see) board::Show(!board::IsOpen());
+    if (see) { host::holograms = !host::holograms; host::ViewChanged(); ml->Toast(host::holograms ? "Holograms on" : "Holograms off"); }
 }
 static void Frame(uintptr_t site) { board::Window(site); }
 

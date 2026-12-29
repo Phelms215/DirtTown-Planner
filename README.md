@@ -3,7 +3,9 @@
 Plan a job before you dig it. Draw roads, poles, pipes and substations on a map of the site, see them standing in the world as
 holograms, and get the list of what it takes to build them.
 
-![The drawing board](docs/board.png)
+![The drawing board](docs/board.jpg)
+
+![The same substation out on the site](docs/world.jpg)
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
@@ -25,7 +27,7 @@ Pick something on the left, then click on the map.
 
 **Change it.** Click a piece to select it, drag to move it, `R` to turn it, `Delete` to take it away. Shift adds to what is selected, a drag
 over the map selects all in it, and a double click takes a whole road, pipe or wire. Ctrl + wheel raises or lowers it. `Ctrl + Z` takes back
-anything. The Keys button shows all of them.
+anything. A road or pipe that is moved, or comes out of a blueprint, is laid again to fit the ground there. The Keys button shows all the keys.
 
 **Holograms.** What is planned stands in the world in its colour: things at their full size, wires with their sag, roads as two edges with
 stakes as high as the fill, pipes as a dashed line over the ground with the pipe itself below. Shift + F6 switches them on or off.

@@ -9,7 +9,7 @@ Planner stays optional for your mod either way. `sdk/example` has a small mod th
 
 ## 1. Things to plan, from a text file
 Name it `<anything>.planner.toml` and put it in your mod's folder. Planner looks in the game's `mods`, the player's `mods` and the Workshop.
-What is wrong in a file is left out, and `mods/modloader.log` says which line of yours it was about ("planner: left out: ...").
+What is wrong in a file is left out, and `mods/modloader.log` says what and why ("planner: left out: ...").
 
 ```toml
 [[kind]]
@@ -118,7 +118,7 @@ A line or road has the ids of its two ends in `ends`. The plain points a road or
 PlanPiece p = {}; strcpy_s(p.type, "mymod.pump"); p.at[0] = x; p.at[1] = y; p.at[2] = z; p.yaw = yaw;
 uint32_t id = planner->Add(&p);                          // 0: it was not added
 ```
-For a line, set `ends` to two ids. `layer` and `drawing` may stay empty: then it is on its kind's layer and on the drawing the player has open.
+For a line, set `ends` to two ids. A drain runs from the first one down to the second. `layer` and `drawing` may stay empty: then it is on its kind's layer and on the drawing the player has open.
 
 ### A kind from code
 `Tell` takes a `PlanKind` with the same fields as the text file. Use it when what a piece needs has to be worked out: `needs` is a function of yours.
