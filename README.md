@@ -10,7 +10,7 @@ calculating while you plan: see [the SDK](docs/sdk.md).
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Put the `planner` folder in the game's `mods` folder.
+2. There is no download yet: [build it](#building). Put the `planner` folder from `build` in the game's `mods` folder.
 3. Start the game and open a map. Press **F6**.
 
 Made for Dirt Town 0.2.0 (`8bc760ee0dcf`). On another version Planner stays off and says so in `mods/modloader.log`, until it is updated.
@@ -32,8 +32,8 @@ anything. A road that is moved, or comes out of a blueprint, is laid again to fi
 **Controls.** F1 shows or hides the list of controls: all of them beside the board, and a small card with the main keys out in the world. Each stays
 the way you leave it.
 
-**Holograms.** What is planned stands in the world in its colour, solid and see-through or as a wire cage (the button over the map switches): things at their full size, roads as two edges with
-stakes as high as the fill, and lines where their mod says they run. Shift + F6 switches them on or off.
+**Holograms.** What is planned stands in the world in its colour and at its full size, solid and see-through or as a wire cage: the button over
+the map switches. Roads have stakes along both edges as high as the fill, and lines run where their mod says. Shift + F6 switches them on or off.
 
 **Drawings.** A plan can have several, such as "West yard" and "Water". Each can be hidden on its own, and so can each sort of thing on the left.
 
