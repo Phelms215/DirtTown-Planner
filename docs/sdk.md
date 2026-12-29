@@ -50,8 +50,9 @@ booster_pump = ["Booster pump", 5200]      # name, and about what one costs in d
 A thing that is square, at most 20 cm high, not `free` and without a `step` is a **pad**: dragging makes a bigger one, all at one height, and other
 things stand on it. A line or road from a text file goes straight along the ground from click to click. For anything smarter, use code.
 
-`model` is a `.mesh` as the game loads them, standing on 0, facing +z, in metres. Planner draws it bright, as if lit from inside, so use thin bars and
-one strong colour: `tools/models.py` makes Planner's that way.
+`model` and `solid` are `.mesh` files as the game loads them, standing on 0, facing +z, in metres. `model` is the thing as thin bright bars: that is the
+wire cage, and the edges of the solid look. `solid` is the same thing with closed faces, which Planner draws see-through. Use one strong colour, and make
+faces that are seen from both sides. `tools/models.py` makes Planner's that way.
 
 ## 2. Blueprints
 A plan a player saved as a blueprint is a text file in their `planner/blueprints` folder. Put it in a `blueprints` folder in your mod and everyone

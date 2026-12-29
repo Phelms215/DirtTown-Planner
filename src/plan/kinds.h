@@ -16,7 +16,7 @@ struct Option { std::string key, title, unit; double least = 0, most = 0, step =
 struct Fact { std::string title, text; };
 // What a kind is, and the answers of the mod it belongs to. Planner itself knows no more about any of them than this
 struct Thing {
-    std::string type, title, about, layer, link, model, from;      // layer: the section it is in. from: the file or mod it came with
+    std::string type, title, about, layer, link, model, solid, from;      // layer: the section it is in. from: the file or mod it came with
     Shape shape = Shape::thing;
     bool free = false, hidden = false;
     double w = 1, l = 1, h = 1;

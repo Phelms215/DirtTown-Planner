@@ -406,10 +406,10 @@ void Window(uintptr_t site) {
         Work(); paper::Sheet(); close = paper::Title("PLANNER", "Close"); const float side = 224 * k, gap = 10 * k, h = ImGui::GetContentRegionAvail().y - 4 * k, mid = ImGui::GetContentRegionAvail().x - 2 * (side + gap), bar = 34 * k;
         ImGui::BeginChild("##things", ImVec2(side, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); Things(h); ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##middle", ImVec2(mid, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); {
-            const char* const L[] = { "Select", "Measure", "Undo", "Redo", "Find me", host::holograms ? "Holograms on" : "Holograms off", "Controls" }; const bool S[] = { tool == SELECT, tool == MEASURE, false, false, false, host::holograms, controls::On(true) };
+            const char* const L[] = { "Select", "Measure", "Undo", "Redo", "Find me", host::holograms ? "Holograms on" : "Holograms off", host::cage ? "Wire cage" : "Solid", "Controls" }; const bool S[] = { tool == SELECT, tool == MEASURE, false, false, false, host::holograms, false, controls::On(true) };
             switch (paper::ButtonRow(L, -1, 10, paper::kCaps * .88f, S)) {
             case 0: Take(SELECT); break; case 1: Take(MEASURE); break; case 2: history.Undo(pieces); std::erase_if(picked, [](uint32_t id) { return !pieces.Get(id); }); from = 0; break; case 3: history.Redo(pieces); break;
-            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: controls::Toggle(true); break; default: break; }
+            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: host::cage = !host::cage; host::ViewChanged(); world::Again(); break; case 7: controls::Toggle(true); break; default: break; }
             ImGui::SetCursorPosY(bar); Map(ImVec2(mid, h - bar));
         } ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##lists", ImVec2(side, h)); Lists(); ImGui::EndChild();

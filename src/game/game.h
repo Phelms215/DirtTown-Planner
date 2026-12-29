@@ -20,5 +20,5 @@ int Material(uintptr_t site, const char* name);                    // its number
 size_t Machines(uintptr_t site);
 bool Where(uintptr_t site, size_t machine, double xyz[3]);
 int LoadModel(uintptr_t site, const char* path);                   // -1: it did not load. The game keeps one for each path
-void Draw(uintptr_t site, int model, const Pose& at);              // only from on_draw. The pose's axes may be longer than 1: that stretches it
+void Draw(uintptr_t site, int model, const Pose& at, float glow = 3.6f, float through = 0);      // through: how much one sees through it, 0 to 1.              // only from on_draw. The pose's axes may be longer than 1: that stretches it
 }

@@ -16,7 +16,7 @@ static double ApiOption(const PlanPiece* p, const char* key) { return p ? Option
 static int ApiKinds(PlanKind* out, int most) {
     const auto& all = kinds.All(); if (out) for (int i = 0; i < std::min(most, (int)all.size()); i++) {
         const plan::Thing& t = all[(size_t)i]; PlanKind& k = out[i]; k = {}; k.type = t.type.c_str(); k.title = t.title.c_str(); k.about = t.about.c_str(); k.section = t.layer.c_str(); k.shape = (int)t.shape; k.flags = (t.free ? PLAN_FREE : 0) | (t.hidden ? PLAN_HIDDEN : 0);
-        k.w = (float)t.w; k.l = (float)t.l; k.h = (float)t.h; k.step = (float)t.step; k.link = t.link.c_str(); k.model = t.model.c_str();
+        k.w = (float)t.w; k.l = (float)t.l; k.h = (float)t.h; k.step = (float)t.step; k.link = t.link.c_str(); k.model = t.model.c_str(); k.solid = t.solid.c_str();
     }
     return (int)all.size();
 }

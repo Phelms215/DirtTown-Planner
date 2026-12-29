@@ -11,8 +11,10 @@ unsigned Bright(unsigned c) {
     for (double x : v) o = o << 8 | (unsigned)std::clamp(x / most * 230 + 25, 0., 255.);
     return o;
 }
+struct V { float p[3], n[3]; };
+static std::string File(const std::vector<V>& v, unsigned color);
 std::string Mesh(const std::vector<Bar>& bars, unsigned color) {
-    struct V { float p[3], n[3]; }; std::vector<V> v;
+    std::vector<V> v;
     for (const Bar& b : bars) {
         double w[3] = { b.b[0] - b.a[0], b.b[1] - b.a[1], b.b[2] - b.a[2] }; const double m = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]); if (m < 1e-6) continue;
         for (double& x : w) x /= m;
@@ -26,6 +28,22 @@ std::string Mesh(const std::vector<Bar>& bars, unsigned color) {
         const double back[3] = { -w[0], -w[1], -w[2] };
         for (int i = 1; i < 5; i++) { At(0, false, back); At(i + 1, false, back); At(i, false, back); At(0, true, w); At(i, true, w); At(i + 1, true, w); }
     }
+    return File(v, color);
+}
+std::string Mesh(const std::vector<Face>& faces, unsigned color) {
+    std::vector<V> v;
+    for (const Face& f : faces) {
+        double a[3], b[3]; for (int k = 0; k < 3; k++) { a[k] = f.p[1][k] - f.p[0][k]; b[k] = f.p[2][k] - f.p[0][k]; } double n[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] }; const double m = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (m < 1e-9) continue;
+        for (int side : { 1, -1 }) for (int i : { 0, 1, 2, 0, 2, 3 }) { const int at = side > 0 ? i : (4 - i) % 4; V q; for (int k = 0; k < 3; k++) { q.p[k] = (float)f.p[at][k]; q.n[k] = (float)(n[k] / m * side); } v.push_back(q); }
+    }
+    return File(v, color);
+}
+std::vector<Face> Box(double w, double l, double h) {
+    const double x = w / 2, z = l / 2, y = std::max(h, .06); std::vector<Face> f{ { { { -x, y, -z }, { -x, y, z }, { x, y, z }, { x, y, -z } } } };
+    for (int s : { -1, 1 }) { f.push_back({ { { -x, 0, s * z }, { x, 0, s * z }, { x, y, s * z }, { -x, y, s * z } } }); f.push_back({ { { s * x, 0, -z }, { s * x, 0, z }, { s * x, y, z }, { s * x, y, -z } } }); }
+    return f;
+}
+static std::string File(const std::vector<V>& v, unsigned color) {
     const uint32_t n = (uint32_t)v.size(); std::string o = "DIGM";
     for (uint32_t x : { 2u, 1u, 1u, n, n }) Out(o, x);
     char name[32] = "body"; o.append(name, 32); Out(o, (int32_t)-1); for (float x : { 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 1.f }) Out(o, x);

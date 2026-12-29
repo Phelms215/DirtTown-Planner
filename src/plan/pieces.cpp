@@ -22,11 +22,17 @@ uint32_t Pieces::Add(Piece p) {
     return id;
 }
 void Pieces::Put(const Piece& p) { pieces[p.id] = p; next = std::max(next, p.id + 1); changes++; }
+// The plain points a line or road ran through say nothing without it, and a new one would join on to what nobody sees
+static void Loose(std::map<uint32_t, Piece>& all, const std::set<uint32_t>* of) {
+    std::set<uint32_t> used; for (const auto& [i, p] : all) used.insert(p.ends.begin(), p.ends.end());
+    std::erase_if(all, [&](const auto& p) { return p.second.type == "plan.point" && !used.count(p.first) && (!of || of->count(p.first)); });
+}
 bool Pieces::Remove(uint32_t id) {
+    std::set<uint32_t> was; for (const auto& [i, p] : pieces) if (i == id || std::count(p.ends.begin(), p.ends.end(), id)) was.insert(p.ends.begin(), p.ends.end());
     if (!pieces.erase(id)) return false;
     changes++;
     std::erase_if(pieces, [&](const auto& p) { return std::count(p.second.ends.begin(), p.second.ends.end(), id) != 0; });      // nothing hangs on a line
-    return true;
+    Loose(pieces, &was); return true;
 }
 void Pieces::Sweep() {
     std::erase_if(pieces, [&](const auto& p) { return std::any_of(p.second.ends.begin(), p.second.ends.end(), [&](uint32_t e) { return !pieces.count(e); }); });
@@ -88,7 +94,7 @@ bool Pieces::Load(const std::string& text, std::string* why) {
     Data d; std::map<uint32_t, Piece> all;
     if (!ReadAll(text, &all, &d, why)) return false;
     const double n = d.top.Number("next", 1);
-    pieces = std::move(all); changes++;
+    Loose(all, nullptr); pieces = std::move(all); changes++;
     next = std::max(n >= 1 && n < 4e9 ? (uint32_t)n : 1u, pieces.empty() ? 1u : pieces.rbegin()->first + 1);
     return true;
 }

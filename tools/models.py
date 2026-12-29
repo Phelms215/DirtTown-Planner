@@ -11,7 +11,13 @@ def bright(c):                                                       # as Bright
 COLOR = {l['id']: bright(l['color']) for l in DATA['section']}
 
 class Holo:
-    def __init__(self, color): self.p, self.c = Part('body'), color
+    def __init__(self, color): self.p, self.s, self.c = Part('body'), Part('body'), color
+    def face(self, *pts):                                            # of the solid look, seen from both sides
+        for i in range(1, len(pts) - 1): self.s.tris += [(pts[0], pts[i], pts[i + 1], self.c), (pts[0], pts[i + 1], pts[i], self.c)]
+    def solid(self, x0, x1, y0, y1, z0, z1):
+        for x in (x0, x1): self.face((x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0))
+        for z in (z0, z1): self.face((x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z))
+        self.face((x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0))
     def bar(self, a, b, r=.02): self.p.tube(a, b, r, self.c, 6)
     def path(self, pts, r=.02, closed=False):
         for a, b in zip(pts, pts[1:] + (pts[:1] if closed else [])): self.bar(a, b, r)
@@ -33,6 +39,7 @@ class Holo:
 
 def building(h, w, l, tall, eave, r):
     a, b = w / 2, l / 2; h.box(-a, a, 0, eave, -b, b, r); h.path([(-a, eave, -b), (0, tall, -b), (a, eave, -b)], r); h.path([(-a, eave, b), (0, tall, b), (a, eave, b)], r); h.bar((0, tall, -b), (0, tall, b), r)
+    for s in (-1, 1): h.face((s * a, 0, -b), (s * a, 0, b), (s * a, eave, b), (s * a, eave, -b)); h.face((s * a, eave, -b), (s * a, eave, b), (0, tall, b), (0, tall, -b)); h.face((-a, 0, s * b), (a, 0, s * b), (a, eave, s * b), (0, tall, s * b), (-a, eave, s * b))
     return a, b
 def house(h, w, l, tall):
     a, b = building(h, w, l, tall, 2.7, .035); h.path([(-.5, 0, b), (-.5, 2.1, b), (.5, 2.1, b), (.5, 0, b)], .025)
@@ -43,23 +50,24 @@ def large(h, w, l, tall):
     for i in range(1, 4): z = -b + i * l / 4; h.path([(-a, 0, z), (-a, 7.5, z), (0, tall, z), (a, 7.5, z), (a, 0, z)], .045)
 
 def fence(h, w, l, tall):
-    b = l / 2
+    b = l / 2; h.face((0, .08, -b), (0, .08, b), (0, tall - .05, b), (0, tall - .05, -b))
     for z in (-b, b): h.bar((0, 0, z), (0, tall, z), .03)
     h.bar((0, tall - .05, -b), (0, tall - .05, b), .02); h.bar((0, .08, -b), (0, .08, b), .015); n = 5
     for i in range(n): z, d = -b + i * l / n, l / n; h.bar((0, .08, z), (0, tall - .05, z + d), .007); h.bar((0, tall - .05, z), (0, .08, z + d), .007)
 def gate(h, w, l, tall):
     b = l / 2
     for z in (-b, b): h.bar((0, 0, z), (0, tall + .2, z), .05)
-    for z0, z1 in ((-b + .1, -.05), (.05, b - .1)): h.path([(0, .12, z0), (0, tall, z0), (0, tall, z1), (0, .12, z1)], .025, True); h.bar((0, .12, z0), (0, tall, z1), .012); h.bar((0, tall * .5, z0), (0, tall * .5, z1), .015)
+    for z0, z1 in ((-b + .1, -.05), (.05, b - .1)): h.face((0, .12, z0), (0, tall, z0), (0, tall, z1), (0, .12, z1)); h.path([(0, .12, z0), (0, tall, z0), (0, tall, z1), (0, .12, z1)], .025, True); h.bar((0, .12, z0), (0, tall, z1), .012); h.bar((0, tall * .5, z0), (0, tall * .5, z1), .015)
 
 def light(h, w, l, tall):
+    h.solid(-.09, .09, 0, tall - .6, -.09, .09); h.solid(-.14, .14, tall - .08, tall + .04, l * .5, l * .5 + .6)
     h.drum((0, 0, 0), (0, tall - .6, 0), .08, .014, bars=4); h.path([(0, tall - .6, 0), (0, tall - .15, .3), (0, tall, l * .5)], .04); h.box(-.14, .14, tall - .08, tall + .04, l * .5, l * .5 + .6, .015); h.box(-.25, .25, 0, .15, -.25, .25, .015)
-def marker(h, w, l, tall): h.bar((0, 0, 0), (0, tall, 0), .03); h.path([(0, tall, 0), (0, tall - .25, .5), (0, tall - .5, 0)], .02); h.ring((0, .03, 0), .3, .015)
+def marker(h, w, l, tall): h.face((0, tall, 0), (0, tall - .25, .5), (0, tall - .5, 0)); h.bar((0, 0, 0), (0, tall, 0), .03); h.path([(0, tall, 0), (0, tall - .25, .5), (0, tall - .5, 0)], .02); h.ring((0, .03, 0), .3, .015)
 
 MAKE = { 'building.house': house, 'building.shop': shop, 'building.large': large, 'site.fence': fence, 'site.gate': gate, 'site.streetlight': light, 'site.marker': marker }
 if __name__ == '__main__':
     os.makedirs(sys.argv[1], exist_ok=True); kinds = {k['type']: k for k in DATA['kind']}; most = 0
     for t, make in MAKE.items():
-        k = kinds[t]; assert k['model'] == f'models/{t}.mesh', t; h = Holo(COLOR[k['section']]); make(h, *k['size']); most = max(most, write_mesh(f'{sys.argv[1]}/{t}.mesh', [h.p]))
+        k = kinds[t]; assert k['model'] == f'models/{t}.mesh', t; h = Holo(COLOR[k['section']]); make(h, *k['size']); most = max(most, write_mesh(f'{sys.argv[1]}/{t}.mesh', [h.p]), write_mesh(f'{sys.argv[1]}/{t}.solid.mesh', [h.s]))
     named = {k['type'] for k in DATA['kind'] if 'model' in k}; assert named == set(MAKE), named ^ set(MAKE)
     print(f'{len(MAKE)} holograms, the largest {most} triangles')

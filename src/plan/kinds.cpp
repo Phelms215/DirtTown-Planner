@@ -45,7 +45,7 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         Tell(l, nullptr);
     }
     for (const Table* t : d.All("kind")) {
-        Thing k; k.from = from; k.type = t->Text("type"); k.title = t->Text("title"); k.about = t->Text("about"); k.layer = t->Text("section"); k.link = t->Text("link"); k.model = t->Text("model"); if (!k.model.empty() && !folder.empty()) k.model = folder + "/" + k.model;
+        Thing k; k.from = from; k.type = t->Text("type"); k.title = t->Text("title"); k.about = t->Text("about"); k.layer = t->Text("section"); k.link = t->Text("link"); k.model = t->Text("model"); if (!k.model.empty() && !folder.empty()) k.model = folder + "/" + k.model; k.solid = t->Text("solid"); if (!k.solid.empty() && !folder.empty()) k.solid = folder + "/" + k.solid;
         const std::string shape = t->Text("shape", "thing"); k.shape = shape == "line" ? Shape::line : shape == "road" ? Shape::road : Shape::thing;
         if (shape != "thing" && shape != "line" && shape != "road") { bad(k.type + ": shape is \"thing\", \"line\" or \"road\""); continue; }
         const std::vector<double> size = t->Numbers("size"); if (size.size() != 3) { bad(k.type + ": needs size = [wide, long, high]"); continue; }

@@ -99,11 +99,11 @@ struct Item {
     Pose at;
     float tint[3]; int32_t three; uint64_t z0; uint16_t model, range; uint8_t material, z1[3];
     uint8_t z2[26]; uint8_t ff, z3[5];
-    float up[2]; uint8_t own, z4[3]; float one2; uint8_t z5[0x30];
+    float up[2]; uint8_t own, z4[3]; float one2; uint8_t z5[8]; float through; uint8_t z7[0x24];
     float axis[8]; uint8_t z6[0x20];
 };
 #pragma pack(pop)
-static_assert(sizeof(Item) == 0x120 && offsetof(Item, model) == 0x78 && offsetof(Item, ff) == 0x9A && offsetof(Item, up) == 0xA0 && offsetof(Item, axis) == 0xE0);
+static_assert(sizeof(Item) == 0x120 && offsetof(Item, model) == 0x78 && offsetof(Item, ff) == 0x9A && offsetof(Item, up) == 0xA0 && offsetof(Item, axis) == 0xE0 && offsetof(Item, through) == 0xB8);
 struct Range { int32_t part; uint8_t material, rest[0x27]; };
 static_assert(sizeof(Range) == 0x2C);
 
@@ -120,12 +120,12 @@ static void Append(uintptr_t site, const Item& it) {
     }
     memcpy((void*)(list + count * sizeof(Item)), &it, sizeof it); count++;
 }
-constexpr float GLOW = 3.6f;                                       // times its colour: so it shines, in the shade as well
-void Draw(uintptr_t site, int model, const Pose& at) {
+// glow: times its colour, so it shines, in the shade as well. through: the game leaves out that share of its dots, as it does for what stands before the camera
+void Draw(uintptr_t site, int model, const Pose& at, float glow, float through) {
     if (!B || model < 0) return;
     const uintptr_t m = ModelAt(site, model), ranges = At<uintptr_t>(m + 0x18); const uint64_t n = At<uint64_t>(m + 0x20);
     for (uint64_t i = 0; i < n && i < 64; i++) {
-        Item it{}; it.at = at; it.tint[0] = it.tint[1] = it.tint[2] = GLOW; it.one2 = it.up[1] = it.axis[2] = 1; it.three = 3; it.ff = 0xFF; it.own = 1;
+        Item it{}; it.at = at; it.tint[0] = it.tint[1] = it.tint[2] = glow; it.through = through; it.one2 = it.up[1] = it.axis[2] = 1; it.three = 3; it.ff = 0xFF; it.own = 1;
         it.model = (uint16_t)model; it.range = (uint16_t)i; it.material = At<Range>(ranges + i * sizeof(Range)).material;
         Append(site, it);
     }

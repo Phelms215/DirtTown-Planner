@@ -10,7 +10,7 @@ namespace fs = std::filesystem;
 namespace host {
 const char* const MOD = "planner"; const MLApi* ml = nullptr;
 plan::Pieces pieces; plan::Catalog kinds; plan::History history;
-std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, controls_board = true, controls_world = true; uintptr_t site = 0; double me[3] = {};
+std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, cage = false, controls_board = true, controls_world = true; uintptr_t site = 0; double me[3] = {};
 plan::Ground ground = [](double x, double z) { return (double)game::Ground(site, x, z); };
 
 static std::string folder, home, save; static unsigned ticks = 0, kept = 0, seen = 0, changed_at = 0; static fs::file_time_type written; static bool view_dirty = false;
@@ -58,7 +58,7 @@ double Option(const PlanPiece& p, const char* key) {
 }
 bool Tell(const PlanKind& k, std::string* why) {
     auto s = [](const char* t) { return std::string(t ? t : ""); }; plan::Thing t; using plan::Piece; using plan::Point;
-    t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.section); t.link = s(k.link); t.model = s(k.model); t.from = "code"; const std::string type = t.type;
+    t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.section); t.link = s(k.link); t.model = s(k.model); t.solid = s(k.solid); t.from = "code"; const std::string type = t.type;
     if (k.shape < PLAN_THING || k.shape > PLAN_ROAD) { *why = t.type + ": there is no such shape"; return false; }
     t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0; t.w = k.w; t.l = k.l; t.h = k.h; t.step = k.step;
     for (int i = 0; k.options && i < std::min(k.option_count, 16); i++) { const PlanOption& o = k.options[i]; t.options.push_back({ s(o.key), s(o.title), s(o.unit), o.least, o.most, o.step, o.usual }); }
@@ -147,11 +147,11 @@ static void Write() {
 }
 static void WriteView() {
     view_dirty = false; if (home.empty()) return;
-    plan::Data d; plan::Array h; for (const std::string& l : hidden) h.push_back(l); d.top.Set("format", 1).Set("holograms", holograms).Set("controls", controls_board).Set("controls_world", controls_world).Set("hidden", h); std::string why; plan::SaveSafely(home + "/view.toml", plan::Write(d), &why);
+    plan::Data d; plan::Array h; for (const std::string& l : hidden) h.push_back(l); d.top.Set("format", 1).Set("holograms", holograms).Set("cage", cage).Set("controls", controls_board).Set("controls_world", controls_world).Set("hidden", h); std::string why; plan::SaveSafely(home + "/view.toml", plan::Write(d), &why);
 }
 static void ReadView() {
     std::string text, from, why; plan::Data d; if (!plan::LoadSafely(home + "/view.toml", &text, &from) || !plan::Parse(text, &d, &why)) return;
-    holograms = d.top.Flag("holograms", true); controls_board = d.top.Flag("controls", true); controls_world = d.top.Flag("controls_world", true); hidden.clear(); for (const std::string& l : d.top.Texts("hidden")) hidden.insert(l);
+    holograms = d.top.Flag("holograms", true); cage = d.top.Flag("cage"); controls_board = d.top.Flag("controls", true); controls_world = d.top.Flag("controls_world", true); hidden.clear(); for (const std::string& l : d.top.Texts("hidden")) hidden.insert(l);
 }
 void ViewChanged() { view_dirty = true; }
 static void Load() {

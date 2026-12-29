@@ -77,7 +77,8 @@ typedef struct PlanKind {
     float w, l, h;       // metres. THING: width, length, height. LINE: w is its thickness. ROAD: w is its width, unless it has an option "width"
     float step;          // THING: how far apart they stand when the player drags a row. 0: side by side
     const char* link;    // THING: a LINE type that goes between them when the player drags a row. Null: none
-    const char* model;   // full path of a .mesh for its hologram. Null: a box of its size
+    const char* model;   // full path of a .mesh for its hologram as a wire cage, and the bright edges of the solid one. Null: a box of its size
+    const char* solid;   // the same thing with its faces closed, which Planner draws see-through. Null: a box of its size, or none when there is a model
     const PlanOption* options; int option_count;
 
     // THING: may move or turn it, or refuse with a reason. Return 0 to refuse. Null: anywhere on the map, on the ground

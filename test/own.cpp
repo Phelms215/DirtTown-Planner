@@ -22,6 +22,8 @@ int main() {
     Shift(pen, Ids(), -1000, 0, 0); CHECK(Steepest() <= .101); Shift(pen, Ids(), 1000, 0, 0); Sink(pen, Ids(), 1); Shift(pen, Ids(), 0, 40, 0); for (const auto& [id, p] : mod::all.All()) if (p.ends.empty()) CHECK(p.at[1] > .6 && p.at[1] < 1.4);
     // joining: at an end, and somewhere along
     mod::all.Clear(); mod::ground = [](double, double) { return 0.; }; mod::Draw(R, { { 0, 0 }, { 0, 100 } }); mod::Draw(R, { { 0, 52.5 }, { 60, 52.5 } }); CHECK(!Says("no junction")); mod::Draw("road.gravel.5", { { -30, 20 }, { 30, 22 } }); CHECK(Says("no junction"));
+    // taken away, a road leaves nothing behind, and what branches off it stays. Undo brings all of it back
+    { Pieces& all = mod::all; std::vector<uint32_t> lines; for (const auto& [id, p] : all.All()) if (p.type == R) lines.push_back(id); const std::string was = all.Save(); History h; h.Begin(all); for (uint32_t id : lines) all.Remove(id); h.End(all); std::set<uint32_t> used; size_t points = 0; for (const auto& [id, p] : all.All()) { used.insert(p.ends.begin(), p.ends.end()); points += p.type == POINT; } CHECK(points > 0 && points == used.size()); CHECK(h.Undo(all) && all.Save() == was); }
     // the pad
     mod::all.Clear(); mod::ground = [](double x, double) { return x * .1; }; StandPad(pen, *mod::kinds.Find("site.gravel"), Fill(*mod::kinds.Find("site.gravel"), { 0, 0 }, { 6, 6 }, mod::all, .1)); CHECK(mod::all.All().size() == 9 && std::fabs(mod::Sum("gravel_m3") - 9 * 1.35) < .01 && mod::Sum("dig_m3") > 1 && mod::Sum("fill_m3") > 1);
     return Done();

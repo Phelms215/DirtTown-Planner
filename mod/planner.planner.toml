@@ -5,7 +5,7 @@
 [[section]]
 id = "roads"
 title = "Roads"
-color = "#46464c"
+color = "#1f8a9e"
 [[section]]
 id = "buildings"
 title = "Buildings"
@@ -21,6 +21,7 @@ about = "Marks where a house goes. Other mods can plan up to it."
 section = "buildings"
 size = [8, 6, 5]
 model = "models/building.house.mesh"
+solid = "models/building.house.solid.mesh"
 free = true
 step = 20
 [[kind]]
@@ -30,6 +31,7 @@ about = "Marks where a shop or a workshop goes."
 section = "buildings"
 size = [14, 9, 5.5]
 model = "models/building.shop.mesh"
+solid = "models/building.shop.solid.mesh"
 free = true
 step = 24
 [[kind]]
@@ -39,6 +41,7 @@ about = "Marks where a warehouse or a plant goes."
 section = "buildings"
 size = [30, 20, 9]
 model = "models/building.large.mesh"
+solid = "models/building.large.solid.mesh"
 free = true
 [[kind]]
 type = "site.fence"
@@ -47,6 +50,7 @@ about = "Drag it around a site. Panels join end to end."
 section = "site"
 size = [0.1, 3, 2.2]
 model = "models/site.fence.mesh"
+solid = "models/site.fence.solid.mesh"
 free = true
 needs = ["fence_panel 1"]
 [[kind]]
@@ -56,6 +60,7 @@ about = "Leave a gap in the fence for one, wide enough for a truck."
 section = "site"
 size = [0.1, 6, 2.2]
 model = "models/site.gate.mesh"
+solid = "models/site.gate.solid.mesh"
 free = true
 needs = ["fence_gate 1"]
 [[kind]]
@@ -65,6 +70,7 @@ about = "Drag a row of them along a road."
 section = "site"
 size = [0.5, 2, 8]
 model = "models/site.streetlight.mesh"
+solid = "models/site.streetlight.solid.mesh"
 free = true
 step = 30
 needs = ["street_light 1", "concrete_m3 0.5"]
@@ -75,6 +81,7 @@ about = "A stake to mark a spot. Give it a name on the right."
 section = "site"
 size = [0.3, 0.3, 2]
 model = "models/site.marker.mesh"
+solid = "models/site.marker.solid.mesh"
 free = true
 
 # what things are called and about cost, in dollars

@@ -88,7 +88,7 @@ static int PadNeeds(const PlanPiece* p, PlanNeed* out, int most) {
 
 void Start(const PlannerApi* planner) {
     api = planner; if (!api) return;
-    const PlanSection roads = { "roads", "Roads", 0x46464C, Check }; api->Section(&roads);
+    const PlanSection roads = { "roads", "Roads", 0x1F8A9E, Check }; api->Section(&roads);
     for (const Sort& s : SORTS) {
         const PlanOption width = { "width", "Width", "m", 2.5, 24, .5, s.wide }; PlanKind k = {}; k.type = s.type; k.title = s.title; k.about = s.about; k.section = "roads"; k.shape = PLAN_ROAD; k.w = (float)s.wide; k.h = (float)(s.thick + s.gravel);
         k.options = &width; k.option_count = 1; k.route = Route; k.settle = Settle; k.facts = RoadFacts; k.needs = RoadNeeds; api->Tell(&k);
