@@ -33,16 +33,24 @@ int StandRow(Pen& p, const Thing& t, const std::vector<Spot>& row, std::string* 
     }
     return n;
 }
+std::vector<uint32_t> Bend(Pen& p, uint32_t line, const std::vector<Along>& at) {
+    const Piece* l = p.all.Get(line); const Thing* t = l ? p.kinds.Find(l->type) : nullptr; if (!t || l->ends.size() != 2 || at.empty()) return {};
+    const Piece was = *l; const double end = LineEnd(p.all, *t, was, 1); double from = LineEnd(p.all, *t, was, 0); std::vector<uint32_t> out; uint32_t last = was.ends[0];
+    for (size_t i = 0; i <= at.size(); i++) {
+        uint32_t to = was.ends[1]; const double y = i < at.size() ? at[i].y : end;
+        if (i < at.size()) { Piece m; m.type = POINT; m.layer = was.layer; m.plan = was.plan; m.at[0] = at[i].x; m.at[1] = y; m.at[2] = at[i].z; out.push_back(to = p.all.Add(m)); }
+        Piece s = was; s.ends = { last, to }; if (t->depth > 0) s.more.Set("y", Array{ from, y });
+        if (i) out.push_back(p.all.Add(s)); else *p.all.Edit(line) = s;      // the first stretch is the line that was there
+        last = to; from = y;
+    }
+    return out;
+}
 uint32_t Split(Pen& p, uint32_t line, double x, double z) {
     const Piece* l = p.all.Get(line); if (!l || l->ends.size() != 2) return 0;
-    const Piece was = *l; const Thing* t = p.kinds.Find(was.type); const Piece *a = p.all.Get(was.ends[0]), *b = p.all.Get(was.ends[1]); if (!t || !a || !b) return 0;
+    const Thing* t = p.kinds.Find(l->type); const Piece *a = p.all.Get(l->ends[0]), *b = p.all.Get(l->ends[1]); if (!t || !a || !b) return 0;
     const double ux = b->at[0] - a->at[0], uz = b->at[2] - a->at[2], q = std::clamp(((x - a->at[0]) * ux + (z - a->at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.);
-    const double y0 = LineEnd(p.all, *t, was, 0), y1 = LineEnd(p.all, *t, was, 1), y = y0 + (y1 - y0) * q;
-    Piece m; m.type = POINT; m.layer = was.layer; m.plan = was.plan; m.at[0] = a->at[0] + ux * q; m.at[1] = y; m.at[2] = a->at[2] + uz * q;
-    const uint32_t id = p.all.Add(m); p.all.Remove(line);
-    Piece one = was, two = was; one.ends = { was.ends[0], id }; two.ends = { id, was.ends[1] };
-    if (t->depth > 0) { one.more.Set("y", Array{ y0, y }); two.more.Set("y", Array{ y, y1 }); }
-    p.all.Add(one); p.all.Add(two); return id;
+    Along w{}; w.x = a->at[0] + ux * q; w.z = a->at[2] + uz * q; w.y = LineEnd(p.all, *t, *l, 0) * (1 - q) + LineEnd(p.all, *t, *l, 1) * q;
+    const std::vector<uint32_t> made = Bend(p, line, { w }); return made.empty() ? 0 : made[0];
 }
 int Lay(Pen& p, const Thing& t, const Course& c) {
     uint32_t was = 0; int n = 0; const size_t count = c.p.size();
@@ -73,7 +81,7 @@ float TurnStep(const Pen& p, const std::vector<uint32_t>& ids) {
     for (uint32_t i : Standing(p.all, ids)) if (const Piece* q = p.all.Get(i)) if (const Thing* t = p.kinds.Find(q->type); t && !t->free) return 1.57079633f;
     return .26179939f;
 }
-void Shift(Pen& p, const std::vector<uint32_t>& ids, double dx, double dz, float turn) {
+std::vector<uint32_t> Shift(Pen& p, const std::vector<uint32_t>& ids, double dx, double dz, float turn) {
     const Dot m = Middle(p.all, ids); const double s = std::sin(turn), c = std::cos(turn); std::map<uint32_t, double> rose, was; std::vector<uint32_t> flat; double sum = 0; int lowest = 0; const std::set<uint32_t> what = Standing(p.all, ids);
     // how high the ground, or the pad below it, is where a piece stands
     auto At = [&](const Piece& q) { const Thing* t = p.kinds.Find(q.type); return !t || (Flat(*t) && !PadUnder(*t, q.at[0], q.at[2], p.all, p.kinds, q.id)) ? p.ground(q.at[0], q.at[2]) : Foot(*t, { q.at[0], q.at[2], q.yaw }, p.all, p.kinds, p.ground, q.id); };
@@ -88,6 +96,7 @@ void Shift(Pen& p, const std::vector<uint32_t>& ids, double dx, double dz, float
     std::vector<std::pair<uint32_t, Array>> deep;
     for (const auto& [id, l] : p.all.All()) if (l.ends.size() == 2 && (rose.count(l.ends[0]) || rose.count(l.ends[1]))) if (const std::vector<double> y = l.more.Numbers("y"); y.size() == 2) deep.push_back({ id, Array{ y[0] + (rose.count(l.ends[0]) ? rose[l.ends[0]] : 0), y[1] + (rose.count(l.ends[1]) ? rose[l.ends[1]] : 0) } });
     for (const auto& [id, y] : deep) p.all.Edit(id)->more.Set("y", y);
+    return Fit(p, ids, rose);
 }
 std::string Print(const Pen& p, const std::vector<uint32_t>& ids, double x, double z) {
     Pieces all = p.all; std::set<uint32_t> in = Standing(all, ids); in.insert(ids.begin(), ids.end());
@@ -100,7 +109,8 @@ std::string Print(const Pen& p, const std::vector<uint32_t>& ids, double x, doub
     }
     return all.Copy(ids, x, z);
 }
-void Rest(Pen& p, const std::vector<uint32_t>& ids) {
+std::vector<uint32_t> Rest(Pen& p, const std::vector<uint32_t>& ids) {
+    std::map<uint32_t, double> rose; for (uint32_t i : ids) if (const Piece* q = p.all.Get(i); q && q->ends.empty()) rose[i] = -q->at[1];
     std::vector<uint32_t> flat; double sum = 0; auto Pad = [&](const Piece& q) { const Thing* t = p.kinds.Find(q.type); return t && Flat(*t); };
     for (uint32_t i : ids) if (Piece* q = p.all.Edit(i); q && q->ends.empty() && Pad(*q)) { const double g = p.ground(q->at[0], q->at[2]); sum += (std::isfinite(g) ? g : 0) + q->more.Number("over", 0) - q->at[1]; q->more.Drop("over"); flat.push_back(i); }
     for (uint32_t i : flat) p.all.Edit(i)->at[1] += sum / (double)flat.size();
@@ -113,6 +123,8 @@ void Rest(Pen& p, const std::vector<uint32_t>& ids) {
         double y[2]; for (int e = 0; e < 2; e++) { const Piece* o = p.all.Get(q->ends[(size_t)e]); const double g = o ? p.ground(o->at[0], o->at[2]) : 0; y[e] = (std::isfinite(g) ? g : 0) + (under.size() == 2 ? under[(size_t)e] : -t->depth); }
         q->more.Set("y", Array{ y[0], y[1] });
     }
+    for (auto& [i, up] : rose) up += p.all.Get(i)->at[1];
+    return Fit(p, ids, rose);
 }
 int StandPad(Pen& p, const Thing& t, const std::vector<Spot>& spots) {
     double y = 0; bool found = false; int n = 0;

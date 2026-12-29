@@ -32,6 +32,9 @@ struct Course {                                                    // a road or 
     uint32_t first = 0, last = 0;                                  // pieces it joins on to at its ends
     uint32_t first_line = 0, last_line = 0;                        // or lines it joins somewhere along their way
 };
+struct Stretch { size_t a, b; double m, most; };                   // between two heights: how long, and the steepest it may be
+void Grade(std::vector<double>& y, const std::vector<char>& fixed, const std::vector<Stretch>& way);      // evens out the heights until no stretch is too steep
+std::vector<size_t> Bends(const std::vector<Along>& v);            // which of these a pipe needs a bend at to stay within a hand of them all. The two ends always
 // A road: a curve through the points, evened out until no part is steeper than its kind allows
 Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g);
 // A buried pipe or cable: from point to point, bending on the way where the ground does. A drain keeps falling from its first point to its last

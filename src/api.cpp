@@ -48,7 +48,7 @@ static unsigned ApiChanges() { return pieces.Changes(); }
 static int ApiNeeds(const char* of, PlanNeed* out, int most) { const auto v = Materials(of ? of : ""); if (out) for (int i = 0; i < std::min(most, (int)v.size()); i++) { out[i] = {}; Put(v[(size_t)i].item, out[i].item, sizeof out[i].item); out[i].amount = v[(size_t)i].amount; } return (int)v.size(); }
 static int ApiCopy(const uint32_t* ids, int n, double x, double z, char* out, int room) { if (!ids || n <= 0) return 0; const std::string s = plan::Print(Pen(), { ids, ids + n }, x, z); if (out && (int)s.size() >= room) return 0; Put(s, out, room); return (int)s.size(); }
 static int ApiPaste(const char* text, double x, double y, double z, float yaw, const char* on, char* why, int n) {
-    std::string w; std::vector<uint32_t> ids; if (map.empty() || !text) w = "no map is open"; else if (!std::isfinite(x + z + yaw) || std::isinf(y)) w = "that is no place"; else if (pieces.Paste(text, x, y, z, yaw, on && *on ? on : drawing, &ids, &w) && std::isnan(y)) { plan::Pen p = Pen(); plan::Rest(p, ids); }
+    std::string w; std::vector<uint32_t> ids; if (map.empty() || !text) w = "no map is open"; else if (!std::isfinite(x + z + yaw) || std::isinf(y)) w = "that is no place"; else if (pieces.Paste(text, x, y, z, yaw, on && *on ? on : drawing, &ids, &w) && std::isnan(y)) { plan::Pen p = Pen(); ids = plan::Rest(p, ids); }
     if (why) Put(w, why, n); return (int)ids.size();
 }
 static int ApiOpen() { return board::IsOpen(); }

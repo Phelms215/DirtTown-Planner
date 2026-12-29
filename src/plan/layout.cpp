@@ -82,6 +82,18 @@ static void Measure(Course& c, double wide) {
     }
     for (const Along& w : c.p) if (std::fabs(w.y - w.ground) > std::fabs(c.most)) c.most = w.y - w.ground;
 }
+void Grade(std::vector<double>& y, const std::vector<char>& fixed, const std::vector<Stretch>& way) {
+    std::vector<std::vector<size_t>> next(y.size()); for (const Stretch& s : way) { next[s.a].push_back(s.b); next[s.b].push_back(s.a); }
+    for (int go = 0; go < 6; go++) { const std::vector<double> was = y; for (size_t i = 0; i < y.size(); i++) if (!fixed[i] && next[i].size() == 2) y[i] = was[next[i][0]] * .25 + was[i] * .5 + was[next[i][1]] * .25; }
+    for (int go = 0; go < 2000; go++) {                            // what is too steep is evened out between its two ends
+        double worst = 0;
+        for (const Stretch& s : way) {
+            const double d = y[s.b] - y[s.a], over = std::fabs(d) - s.most * s.m; if (over <= 1e-4) continue;
+            worst = std::max(worst, over); const double by = d > 0 ? over : -over; const bool fa = fixed[s.a], fb = fixed[s.b]; if (!fa) y[s.a] += fb ? by : by / 2; if (!fb) y[s.b] -= fa ? by : by / 2;
+        }
+        if (worst < 1e-3) break;
+    }
+}
 Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g) {
     Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .5) q.push_back(d);
     if (q.size() < 2) return c;
@@ -99,18 +111,20 @@ Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
     }
     const size_t n = c.p.size(); if (n < 2) { Course none; none.off = c.off; return none; }
     if (c.first) c.p.front().y = pieces.at(c.first).at[1]; if (c.last) c.p.back().y = pieces.at(c.last).at[1];
-    auto fixed = [&](size_t i) { return (i == 0 && c.first) || (i == n - 1 && c.last); };
-    for (int go = 0; go < 6; go++) { std::vector<double> y; for (const Along& w : c.p) y.push_back(w.y); for (size_t i = 1; i + 1 < n; i++) c.p[i].y = y[i - 1] * .25 + y[i] * .5 + y[i + 1] * .25; }
-    const double most = t.grade > 0 ? t.grade * .98 : 1;
-    for (int go = 0; go < 2000; go++) {                            // what is too steep is evened out between its two ends
-        double worst = 0;
-        for (size_t i = 0; i + 1 < n; i++) {
-            Along &u = c.p[i], &v = c.p[i + 1]; const double d = v.y - u.y, over = std::fabs(d) - most * Gap(c, i); if (over <= 1e-4) continue;
-            worst = std::max(worst, over); const double by = d > 0 ? over : -over; const bool fu = fixed(i), fv = fixed(i + 1); if (!fu) u.y += fv ? by : by / 2; if (!fv) v.y -= fu ? by : by / 2;
-        }
-        if (worst < 1e-3) break;
-    }
+    std::vector<double> y; std::vector<char> fixed(n, 0); std::vector<Stretch> way; for (const Along& w : c.p) y.push_back(w.y);
+    fixed[0] = c.first != 0; fixed[n - 1] = c.last != 0; for (size_t i = 0; i + 1 < n; i++) way.push_back({ i, i + 1, Gap(c, i), t.grade > 0 ? t.grade * .98 : 1 });
+    Grade(y, fixed, way); for (size_t i = 0; i < n; i++) c.p[i].y = y[i];
     Measure(c, t.w); Dirt d; for (size_t i = 0; i + 1 < n; i++) Strip(g, t.w, c.p[i].x, c.p[i].y, c.p[i].z, c.p[i + 1].x, c.p[i + 1].y, c.p[i + 1].z, &d); c.cut = d.dig; c.fill = d.fill; return c;
+}
+std::vector<size_t> Bends(const std::vector<Along>& v) {
+    std::vector<bool> keep(v.size(), false); std::vector<std::pair<size_t, size_t>> todo{ { 0, v.size() - 1 } }; keep.front() = keep.back() = true;
+    while (!todo.empty()) {
+        const auto [a, b] = todo.back(); todo.pop_back(); double most = .25; size_t at = 0; const double m = std::max(1e-6, std::hypot(v[b].x - v[a].x, v[b].z - v[a].z));
+        for (size_t i = a + 1; i < b; i++) if (const double off = std::fabs(v[a].y + (v[b].y - v[a].y) * std::hypot(v[i].x - v[a].x, v[i].z - v[a].z) / m - v[i].y); off > most) { most = off; at = i; }
+        if (at) { keep[at] = true; todo.push_back({ a, at }); todo.push_back({ at, b }); }
+    }
+    std::vector<size_t> out; for (size_t i = 0; i < v.size(); i++) if (keep[i]) out.push_back(i);
+    return out;
 }
 Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join) {
     Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .25) q.push_back(d);
@@ -131,7 +145,7 @@ Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
     if (c.first == c.last) c.last = 0;
     if (c.first_line == c.last_line) c.last_line = 0;
     double long_ = 0; for (size_t i = 0; i + 1 < q.size(); i++) long_ += std::hypot(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z);
-    const double each = std::max(2., long_ / 600); std::vector<bool> bend;      // looked at every 2 m. bend: a point the player clicked
+    const double each = std::max(1., long_ / 600); std::vector<bool> bend;      // looked at every metre. bend: a point the player clicked
     auto Put = [&](double x, double z, bool b) { const double y = g(x, z); if (!std::isfinite(y)) { c.off = true; return; } c.p.push_back({ x, z, y, y - t.depth }); bend.push_back(b); };
     for (size_t i = 0; i < q.size(); i++) {
         Put(q[i].x, q[i].z, true); if (i + 1 == q.size()) break;
@@ -145,15 +159,9 @@ Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
     };
     Meet(c.first, c.first_line, c.p.front()); Meet(c.last, c.last_line, c.p.back());
     if (t.fall > 0) for (size_t i = 1; i < c.p.size(); i++) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y - t.fall * Gap(c, i - 1));      // a drain only ever goes down
-    // one straight pipe for as far as it stays within a hand of where it should lie
-    std::vector<bool> keep(c.p.size(), false); std::vector<std::pair<size_t, size_t>> todo; size_t was = 0; keep[0] = true;
-    for (size_t i = 1; i < c.p.size(); i++) if (bend[i] || i + 1 == c.p.size()) { keep[i] = true; todo.push_back({ was, i }); was = i; }
-    while (!todo.empty()) {
-        const auto [a, b] = todo.back(); todo.pop_back(); double most = .25; size_t at = 0; const double m = std::max(1e-6, std::hypot(c.p[b].x - c.p[a].x, c.p[b].z - c.p[a].z));
-        for (size_t i = a + 1; i < b; i++) if (const double off = std::fabs(c.p[a].y + (c.p[b].y - c.p[a].y) * std::hypot(c.p[i].x - c.p[a].x, c.p[i].z - c.p[a].z) / m - c.p[i].y); off > most) { most = off; at = i; }
-        if (at) { keep[at] = true; todo.push_back({ a, at }); todo.push_back({ at, b }); }
-    }
-    size_t n = 0; for (size_t i = 0; i < c.p.size(); i++) if (keep[i]) c.p[n++] = c.p[i]; c.p.resize(n);
+    std::vector<Along> kept; size_t was = 0;
+    for (size_t i = 1; i < c.p.size(); i++) if (bend[i] || i + 1 == c.p.size()) { const std::vector<Along> part(c.p.begin() + (long)was, c.p.begin() + (long)i + 1); for (size_t k : Bends(part)) if (k || kept.empty()) kept.push_back(part[k]); was = i; }
+    c.p = kept;
     Measure(c, std::max(.4, t.w + .3)); return c;
 }
 

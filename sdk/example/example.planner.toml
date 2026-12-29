@@ -9,4 +9,5 @@ free = true                 # any spot and any angle
 needs = ["barrier 1"]
 
 [items]
-barrier = ["Concrete barrier", 380]
+barrier = ["Concrete barrier", 380]          # name, and about what one costs
+steel_pipe_m = ["Steel pipe, m", 22]         # the flag pole in example.cpp asks for it
