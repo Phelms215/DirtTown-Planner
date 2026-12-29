@@ -13,8 +13,9 @@ bool Init(const MLApi* api, const char* mod, void (*on_draw)(uintptr_t site));  
 bool SiteFiles(uintptr_t site, std::string* file, std::string* save, std::string* title);      // the open map's file, the player's save of it and its name. false on the main menu
 bool Look(uintptr_t site, float* yaw);                             // which way the player on foot looks. false when seated
 float Ground(uintptr_t site, double x, double z);                  // height in metres; not a number off the map
-struct Top { float height; int material; };
+struct Top { float height; int material; bool water; };
 bool Surface(uintptr_t site, double x, double z, Top* out);        // the same with what it is made of. false off the map
+bool Edges(uintptr_t site, double least[2], double most[2]);          // the map's own edges, x and z
 int Material(uintptr_t site, const char* name);                    // its number on this map, or -1
 size_t Machines(uintptr_t site);
 bool Where(uintptr_t site, size_t machine, double xyz[3]);

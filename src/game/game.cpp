@@ -42,7 +42,7 @@ bool Look(uintptr_t site, float* yaw) {
 }
 
 // ---- the ground. A cell is 32 bytes: a base height, the materials of its four layers as bytes at +0xC, their thicknesses at
-// +0x10. Five bits of the byte are the material, the game masks them so
+// +0x10. Five bits of the byte are the material, the game masks them so. The 16 bits at +0xA are how wet it is: all of them set is under water
 struct Grid { uint32_t w, h; float cell; int32_t ox, oz; };
 static bool ReadGrid(uintptr_t site, Grid* g) {
     const uintptr_t at = site + B->grid; *g = { At<uint32_t>(at + 0x9C), At<uint32_t>(at + 0xA0), At<float>(at + 0xAC), At<int32_t>(at + 0xBC), At<int32_t>(at + 0xC0) };
@@ -52,12 +52,16 @@ static bool CellAt(const Grid& g, double x, double z, uint32_t* n) {
     const double ix = std::floor(x / g.cell) - g.ox, iz = std::floor(z / g.cell) - g.oz; if (!(ix >= 0 && iz >= 0 && ix < g.w && iz < g.h)) return false;
     *n = (uint32_t)iz * g.w + (uint32_t)ix; return true;
 }
+bool Edges(uintptr_t site, double least[2], double most[2]) {
+    if (!B) return false;
+    __try { Grid g; if (!ReadGrid(site, &g)) return false; least[0] = g.ox * (double)g.cell; least[1] = g.oz * (double)g.cell; most[0] = least[0] + g.w * (double)g.cell; most[1] = least[1] + g.h * (double)g.cell; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 bool Surface(uintptr_t site, double x, double z, Top* out) {
     if (!B) return false;
     __try {
         Grid g; uint32_t n; if (!ReadGrid(site, &g) || !CellAt(g, x, z, &n)) return false;
         const uint8_t* p = Fn<const uint8_t* (*)(uintptr_t, uint32_t)>(B->cell)(site + B->grid, n); if (!p) return false;
-        float t; memcpy(&out->height, p, 4); out->material = -1;
+        float t; uint16_t wet; memcpy(&out->height, p, 4); memcpy(&wet, p + 0xA, 2); out->material = -1; out->water = wet == 0xFFFF;
         for (int i = 0; i < 4; i++) { memcpy(&t, p + 0x10 + 4 * i, 4); if (t > 0) { out->height += t; out->material = p[0xC + i] & 31; } }
         return out->material >= 0 && std::isfinite(out->height);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -93,7 +97,7 @@ int LoadModel(uintptr_t site, const char* path) { if (!B) return -1; __try { ret
 #pragma pack(push, 1)
 struct Item {
     Pose at;
-    float scale[2]; float one; int32_t three; uint64_t z0; uint16_t model, range; uint8_t material, z1[3];
+    float tint[3]; int32_t three; uint64_t z0; uint16_t model, range; uint8_t material, z1[3];
     uint8_t z2[26]; uint8_t ff, z3[5];
     float up[2]; uint8_t own, z4[3]; float one2; uint8_t z5[0x30];
     float axis[8]; uint8_t z6[0x20];
@@ -116,12 +120,14 @@ static void Append(uintptr_t site, const Item& it) {
     }
     memcpy((void*)(list + count * sizeof(Item)), &it, sizeof it); count++;
 }
+constexpr float GLOW = 3.6f;                                       // times its colour: so it shines, in the shade as well
 void Draw(uintptr_t site, int model, const Pose& at) {
     if (!B || model < 0) return;
     const uintptr_t m = ModelAt(site, model), ranges = At<uintptr_t>(m + 0x18); const uint64_t n = At<uint64_t>(m + 0x20);
     for (uint64_t i = 0; i < n && i < 64; i++) {
-        Item it{}; it.at = at; it.scale[0] = it.scale[1] = it.one = it.one2 = it.up[1] = it.axis[2] = 1; it.three = 3; it.ff = 0xFF; it.own = 1;
-        it.model = (uint16_t)model; it.range = (uint16_t)i; it.material = At<Range>(ranges + i * sizeof(Range)).material; Append(site, it);
+        Item it{}; it.at = at; it.tint[0] = it.tint[1] = it.tint[2] = GLOW; it.one2 = it.up[1] = it.axis[2] = 1; it.three = 3; it.ff = 0xFF; it.own = 1;
+        it.model = (uint16_t)model; it.range = (uint16_t)i; it.material = At<Range>(ranges + i * sizeof(Range)).material;
+        Append(site, it);
     }
 }
 }

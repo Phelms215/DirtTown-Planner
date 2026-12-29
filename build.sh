@@ -8,12 +8,15 @@ cat > "$W/b.bat" <<'B'
 @echo off
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"
-set IMGUI=/external:I third_party\imgui /external:I third_party\modloader /DIMGUI_USER_CONFIG="\"../modloader/imconfig_game.h\""
+set IMGUI=/external:W0 /external:I third_party\imgui /external:I third_party\modloader /DIMGUI_USER_CONFIG="\"../modloader/imconfig_game.h\""
 set FLAGS=/nologo /MP /O2 /MT /EHsc /std:c++20 /utf-8 /DNDEBUG /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE %IMGUI%
-mkdir o i
-cl %FLAGS% /W1 /c /Foi\ third_party\imgui\imgui.cpp third_party\imgui\imgui_draw.cpp third_party\imgui\imgui_tables.cpp third_party\imgui\imgui_widgets.cpp || exit /b 1
-cl %FLAGS% /W4 /external:W0 /Foo\ src\*.cpp src\plan\*.cpp src\game\*.cpp i\*.obj /LD /Fe:planner.dll /link /Brepro user32.lib || exit /b 1
-cl %FLAGS% /W4 /external:W0 /Isdk /Foi\ sdk\example\example.cpp /LD /Fe:planner_example.dll /link /Brepro user32.lib || exit /b 1
+mkdir o e
+if not exist ..\dirt_town_planner_imgui\imgui.obj (
+  mkdir ..\dirt_town_planner_imgui 2>nul
+  cl %FLAGS% /W1 /c /Fo..\dirt_town_planner_imgui\ third_party\imgui\imgui.cpp third_party\imgui\imgui_draw.cpp third_party\imgui\imgui_tables.cpp third_party\imgui\imgui_widgets.cpp || exit /b 1
+)
+cl %FLAGS% /W4 /Foo\ src\*.cpp src\plan\*.cpp src\game\*.cpp ..\dirt_town_planner_imgui\*.obj /LD /Fe:planner.dll /link /Brepro user32.lib || exit /b 1
+cl %FLAGS% /W4 /Isdk /Foe\ sdk\example\example.cpp /LD /Fe:planner_example.dll /link /Brepro user32.lib || exit /b 1
 B
 sed -i 's/$/\r/' "$W/b.bat"; (cd "$W" && cmd.exe /c b.bat) || { echo "the build failed"; exit 1; }
 rm -rf build; mkdir -p build/planner build/planner_example

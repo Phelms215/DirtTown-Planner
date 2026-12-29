@@ -2,3 +2,4 @@ build/
 build-test/
 build.log
 __pycache__/
+test.log

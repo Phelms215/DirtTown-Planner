@@ -7,10 +7,10 @@ events = ["tick", "frame"]
 
 [[setting]]
 name = "open"
-default = "F7"
+default = "Insert"
 help = "Opens and closes the drawing board."
 
 [[setting]]
 name = "holograms"
-default = "F8"
+default = "Ctrl+Insert"
 help = "Shows or hides what is planned in the world."

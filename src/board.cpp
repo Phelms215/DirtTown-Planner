@@ -29,9 +29,9 @@ bool IsOpen() { return open_; }
 static double cx = 0, cz = 0; static float zoom = 6;               // the middle in metres, and pixels to a metre
 struct View {
     ImVec2 a, b;
-    ImVec2 To(double x, double z) const { return ImVec2((a.x + b.x) / 2 - (float)((x - cx) * zoom), (a.y + b.y) / 2 - (float)((z - cz) * zoom)); }      // +x is left and +z is up, as when one faces north
-    double X(float px) const { return cx - (px - (a.x + b.x) / 2) / zoom; }
-    double Z(float py) const { return cz - (py - (a.y + b.y) / 2) / zoom; }
+    ImVec2 To(double x, double z) const { return ImVec2((a.x + b.x) / 2 + (float)((x - cx) * zoom), (a.y + b.y) / 2 + (float)((z - cz) * zoom)); }      // north is up and is -z, east is +x, as on the game's own map
+    double X(float px) const { return cx + (px - (a.x + b.x) / 2) / zoom; }
+    double Z(float py) const { return cz + (py - (a.y + b.y) / 2) / zoom; }
 };
 void Show(bool on) {
     if (on && host::map.empty()) return;
@@ -50,13 +50,13 @@ static void Sample(const View& v) {
     const float w = v.b.x - v.a.x, h = v.b.y - v.a.y; if (land.at && land.x == cx && land.z == cz && land.zoom == zoom && land.w == w && land.h == h && frames - land.at < 300) return;
     static const struct { const char* name; int r, g, b; } LOOK[] = { { "sand", 214, 190, 140 }, { "gravel", 166, 162, 152 }, { "clay", 182, 122, 92 }, { "asphalt", 92, 94, 100 }, { "ice", 190, 220, 236 }, { "snow", 240, 244, 248 },
         { "rock", 136, 134, 130 }, { "concrete", 200, 200, 196 }, { "duff", 112, 126, 78 }, { "topsoil", 128, 142, 86 }, { "moraine", 156, 144, 122 }, { "dirt", 170, 130, 92 }, { "quartz", 226, 222, 226 }, { "wet_concrete", 126, 130, 132 } };
-    static ImVec4 by[32]; static uintptr_t of = 0; static float high[(GW + 1) * (GH + 1)]; static int top[(GW + 1) * (GH + 1)];
+    static ImVec4 by[32]; static uintptr_t of = 0; static float high[(GW + 1) * (GH + 1)]; static int top[(GW + 1) * (GH + 1)]; static bool wet[(GW + 1) * (GH + 1)];
     if (of != host::site || land.at == 0) { of = host::site; for (ImVec4& c : by) c = ImVec4(156, 138, 108, 1); for (const auto& l : LOOK) if (const int m = game::Material(host::site, l.name); m >= 0 && m < 32) by[m] = ImVec4((float)l.r, (float)l.g, (float)l.b, 1); }
     land.x = cx; land.z = cz; land.zoom = zoom; land.w = w; land.h = h; land.at = std::max(frames, 1u); float lo = 1e9f, hi = -1e9f; const float sx = w / GW, sy = h / GH;
-    for (int j = 0, n = 0; j <= GH; j++) for (int i = 0; i <= GW; i++, n++) { game::Top t; top[n] = -1; high[n] = NAN; if (game::Surface(host::site, v.X(v.a.x + i * sx), v.Z(v.a.y + j * sy), &t)) { top[n] = t.material; high[n] = t.height; lo = std::min(lo, t.height); hi = std::max(hi, t.height); } }
+    for (int j = 0, n = 0; j <= GH; j++) for (int i = 0; i <= GW; i++, n++) { game::Top t; top[n] = -1; high[n] = NAN; wet[n] = false; if (game::Surface(host::site, v.X(v.a.x + i * sx), v.Z(v.a.y + j * sy), &t)) { top[n] = t.material; high[n] = t.height; wet[n] = t.water; lo = std::min(lo, t.height); hi = std::max(hi, t.height); } }
     for (int j = 0, n = 0; j <= GH; j++) for (int i = 0; i <= GW; i++, n++) {
         if (top[n] < 0) { land.col[n] = IM_COL32(74, 68, 54, 255); continue; }
-        const float r = i < GW && top[n + 1] >= 0 ? high[n] - high[n + 1] : 0, d = j < GH && top[n + GW + 1] >= 0 ? high[n] - high[n + GW + 1] : 0, lit = std::clamp(1.06f + (r + d) * zoom / sx * .45f, .6f, 1.3f); const ImVec4 c = by[top[n] & 31];      // lit from the lower right, so hills stand out
+        const float r = i < GW && top[n + 1] >= 0 ? high[n + 1] - high[n] : 0, d = j < GH && top[n + GW + 1] >= 0 ? high[n + GW + 1] - high[n] : 0, lit = std::clamp(1.06f + (r + d) * zoom / sx * .45f, .6f, 1.3f); const ImVec4 c = wet[n] ? ImVec4(96, 156, 206, 1) : by[top[n] & 31];      // lit from the upper left, as printed maps are
         land.col[n] = IM_COL32((int)std::min(255.f, c.x * lit), (int)std::min(255.f, c.y * lit), (int)std::min(255.f, c.z * lit), 255);
     }
     land.lines.clear(); if (hi <= lo) return;
@@ -118,7 +118,7 @@ static uint32_t Under(const View& v, ImVec2 m, const std::string& ends) {      /
 }
 
 static void Pieces(ImDrawList* dl, const View& v, uint32_t at) {
-    const double x0 = v.X(v.b.x), x1 = v.X(v.a.x), z0 = v.Z(v.b.y), z1 = v.Z(v.a.y);
+    const double x0 = v.X(v.a.x), x1 = v.X(v.b.x), z0 = v.Z(v.a.y), z1 = v.Z(v.b.y);
     for (int pass = 0; pass < 4; pass++) for (const auto& [id, p] : pieces.All()) {      // roads, then what lies flat, then pipes, then the rest
         const Thing* t = host::KindOf(p); if (!t || !host::Shown(p)) continue;
         if (pass != (t->shape == Shape::road ? 0 : t->shape == Shape::line ? t->depth > 0 ? 2 : 3 : t->h <= .2 ? 1 : 3)) continue;
@@ -130,7 +130,7 @@ static void Pieces(ImDrawList* dl, const View& v, uint32_t at) {
         } else {
             const double r = (t->w + t->l) / 2 + 5; if (p.at[0] < x0 - r || p.at[0] > x1 + r || p.at[2] < z0 - r || p.at[2] > z1 + r) continue;
             Box(dl, v, t->w, t->l, p.at[0], p.at[2], p.yaw, c, p.state == State::built, hot);
-            if (const std::string n = p.more.Text("name"); !n.empty() && zoom > .6f) Label(dl, ImVec2(v.To(p.at[0], p.at[2]).x, v.To(0, p.at[2] - t->l / 2).y + 6), n.c_str());
+            if (const std::string n = p.more.Text("name"); !n.empty() && zoom > .6f) Label(dl, ImVec2(v.To(p.at[0], p.at[2]).x, v.To(0, p.at[2] + t->l / 2).y + 6), n.c_str());
         }
     }
 }
@@ -147,17 +147,21 @@ static void Map(ImVec2 size) {
     View v; v.a = ImGui::GetCursorScreenPos(); v.b = ImVec2(v.a.x + size.x, v.a.y + size.y); ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float k = paper::S();
     ImGui::InvisibleButton("##map", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle); const bool over = ImGui::IsItemHovered() && !help, held = ImGui::IsItemActive();
     if (over && io.MouseWheel != 0) { const double x = v.X(io.MousePos.x), z = v.Z(io.MousePos.y); zoom = std::clamp(zoom * std::pow(1.2f, io.MouseWheel), .12f, 80.f); cx += x - v.X(io.MousePos.x); cz += z - v.Z(io.MousePos.y); }
-    if (held && (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 4) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))) { cx += io.MouseDelta.x / zoom; cz += io.MouseDelta.y / zoom; }
+    if (held && (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 4) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))) { cx -= io.MouseDelta.x / zoom; cz -= io.MouseDelta.y / zoom; }
+    if (double lo[2], hi[2]; game::Edges(host::site, lo, hi)) {      // the map stays in its window: a small one in the middle, a big one not past its edge
+        zoom = std::max(zoom, .9f * (float)std::min(size.x / (hi[0] - lo[0]), size.y / (hi[1] - lo[1]))); const double past = 30 / zoom;
+        auto Stay = [&](double& c, double a, double b, double half) { c = b - a + 2 * past <= 2 * half ? (a + b) / 2 : std::clamp(c, a - past + half, b + past - half); }; Stay(cx, lo[0], hi[0], size.x / 2 / zoom); Stay(cz, lo[1], hi[1], size.y / 2 / zoom);
+    }
     dl->PushClipRect(v.a, v.b, true); Land(dl, v);
     double grid = 1; for (double g : { 1., 5., 10., 50., 100., 500., 1000. }) { grid = g; if (g * zoom >= 14) break; }
-    for (double x = std::floor(v.X(v.b.x) / grid) * grid; x < v.X(v.a.x); x += grid) dl->AddLine(v.To(x, v.Z(v.a.y)), v.To(x, v.Z(v.b.y)), IM_COL32(30, 30, 30, 22));
-    for (double z = std::floor(v.Z(v.b.y) / grid) * grid; z < v.Z(v.a.y); z += grid) dl->AddLine(v.To(v.X(v.a.x), z), v.To(v.X(v.b.x), z), IM_COL32(30, 30, 30, 22));
+    for (double x = std::floor(v.X(v.a.x) / grid) * grid; x < v.X(v.b.x); x += grid) dl->AddLine(v.To(x, v.Z(v.a.y)), v.To(x, v.Z(v.b.y)), IM_COL32(30, 30, 30, 22));
+    for (double z = std::floor(v.Z(v.a.y) / grid) * grid; z < v.Z(v.b.y); z += grid) dl->AddLine(v.To(v.X(v.a.x), z), v.To(v.X(v.b.x), z), IM_COL32(30, 30, 30, 22));
 
     const Thing* t = Chosen(); const double mx = v.X(io.MousePos.x), mz = v.Z(io.MousePos.y), join = std::max(1., 14. / zoom); const bool strings = t && t->shape == Shape::line && !t->ends.empty(), along = t && t->shape != Shape::thing && !strings;
     const uint32_t at = !over || (t && !strings) || tool == PASTE || tool == MEASURE ? 0 : Under(v, io.MousePos, strings ? t->ends : "");
     Pieces(dl, v, at);
     if (zoom > 1.5f) for (size_t i = 0; i < game::Machines(host::site); i++) if (double p[3]; game::Where(host::site, i, p)) dl->AddCircle(v.To(p[0], p[2]), 4, IM_COL32(20, 20, 20, 130), 8, 1.5f);
-    { float yaw = 0; const bool walks = game::Look(host::site, &yaw); const ImVec2 o = v.To(host::me[0], host::me[2]); const float way = -yaw - PI; auto q = [&](float a, float r) { return ImVec2(o.x - std::sin(way + a) * r * k, o.y - std::cos(way + a) * r * k); }; dl->AddCircleFilled(o, 6 * k, IM_COL32(255, 255, 255, 220)); if (walks) dl->AddTriangleFilled(q(0, 13), q(2.4f, 8), q(-2.4f, 8), paper::kRed); dl->AddCircleFilled(o, 4 * k, paper::kRed); }
+    { float yaw = 0; const bool walks = game::Look(host::site, &yaw); const ImVec2 o = v.To(host::me[0], host::me[2]); const float way = -yaw - PI; auto q = [&](float a, float r) { return ImVec2(o.x + std::sin(way + a) * r * k, o.y + std::cos(way + a) * r * k); }; dl->AddCircleFilled(o, 6 * k, IM_COL32(255, 255, 255, 220)); if (walks) dl->AddTriangleFilled(q(0, 13), q(2.4f, 8), q(-2.4f, 8), paper::kRed); dl->AddCircleFilled(o, 4 * k, paper::kRed); }
 
     const bool down = over && ImGui::IsMouseClicked(ImGuiMouseButton_Left), up = ImGui::IsMouseReleased(ImGuiMouseButton_Left), typing = io.WantTextInput;
     const bool right = over && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right] < 16;      // a click, not the end of moving the map
@@ -245,6 +249,7 @@ static void Map(ImVec2 size) {
         dl->AddRectFilled(ImVec2(o.x - 6 * k, o.y - 11 * k), ImVec2(o.x + px * many + z.x + 14 * k, o.y + 9 * k), paper::Col(paper::kPaper, .85f)); dl->AddLine(o, ImVec2(o.x + px * many, o.y), paper::kInk, 3); dl->AddText(ImVec2(o.x + px * many + 7 * k, o.y - z.y / 2), paper::kInk, s);
         if (over) if (const double y = host::ground(mx, mz); std::isfinite(y)) { snprintf(s, sizeof s, "height %.1f m", y); const ImVec2 r = ImGui::CalcTextSize(s); dl->AddRectFilled(ImVec2(v.b.x - r.x - 18 * k, o.y - 11 * k), ImVec2(v.b.x - 6 * k, o.y + 9 * k), paper::Col(paper::kPaper, .85f)); dl->AddText(ImVec2(v.b.x - r.x - 12 * k, o.y - r.y / 2), paper::kInk, s); }
     }
+    { const ImVec2 o(v.b.x - 24 * k, v.a.y + 30 * k); dl->AddCircleFilled(o, 19 * k, paper::Col(paper::kPaper, .85f)); dl->AddTriangleFilled(ImVec2(o.x, o.y - 16 * k), ImVec2(o.x + 6 * k, o.y - 2 * k), ImVec2(o.x - 6 * k, o.y - 2 * k), paper::kInk); paper::Font f(paper::fBlack, 14); const ImVec2 z = ImGui::CalcTextSize("N"); dl->AddText(ImVec2(o.x - z.x / 2, o.y - 1 * k), paper::kInk, "N"); }
     if (pieces.All().empty() && tool == SELECT) { paper::Font f(paper::fBold, 18); const char* s = "Pick something on the left, then click on the map"; const ImVec2 z = ImGui::CalcTextSize(s), o((v.a.x + v.b.x - z.x) / 2, v.a.y + 24 * k); dl->AddRectFilled(ImVec2(o.x - 12 * k, o.y - 6 * k), ImVec2(o.x + z.x + 12 * k, o.y + z.y + 6 * k), paper::kPaper); dl->AddText(o, paper::kInk, s); }
     if (*tip && over) { paper::Font f(paper::fLabel, 16); const ImVec2 s = ImGui::CalcTextSize(tip), p(std::clamp(io.MousePos.x + 16, v.a.x + 8, std::max(v.a.x + 8, v.b.x - s.x - 8)), std::min(io.MousePos.y + 16, v.b.y - s.y - 8)); dl->AddRectFilled(ImVec2(p.x - 6, p.y - 3), ImVec2(p.x + s.x + 6, p.y + s.y + 3), paper::kPaper); paper::Frame(dl, ImVec2(p.x - 6, p.y - 3), ImVec2(p.x + s.x + 6, p.y + s.y + 3), 1, paper::kInk); dl->AddText(p, paper::kInk, tip); }
     if (help) {
@@ -261,7 +266,7 @@ static void Map(ImVec2 size) {
 static std::string Fit(const std::string& s, float w) { if (ImGui::CalcTextSize(s.c_str()).x <= w) return s; std::string t = s; while (!t.empty() && ImGui::CalcTextSize((t + "...").c_str()).x > w) { do t.pop_back(); while (!t.empty() && ((unsigned char)t.back() & 0xC0) == 0x80); } return t + "..."; }
 // A line one can click. eye: a small switch at its right end. Returns 1 for the line and 2 for the switch
 static int Pick(const char* id, const std::string& text, bool on, float in, ImU32 mark, const bool* eye) {
-    const float k = paper::S(), w = ImGui::GetContentRegionAvail().x, h = std::floor(25 * k), e = eye ? 44 * k : 0; const ImVec2 a = ImGui::GetCursorScreenPos(); ImDrawList* dl = ImGui::GetWindowDrawList(); int hit = 0; ImGui::PushID(id);
+    const float k = paper::S(), w = ImGui::GetContentRegionAvail().x, h = std::floor(25 * k), e = eye ? 56 * k : 0; const ImVec2 a = ImGui::GetCursorScreenPos(); ImDrawList* dl = ImGui::GetWindowDrawList(); int hit = 0; ImGui::PushID(id);
     if (ImGui::InvisibleButton("##line", ImVec2(w - e, h))) hit = 1; const bool hov = ImGui::IsItemHovered();
     if (on) dl->AddRectFilled(a, ImVec2(a.x + w - e, a.y + h), paper::kInk); else if (hov) dl->AddRectFilled(a, ImVec2(a.x + w - e, a.y + h), paper::Col(paper::kInk, .11f));
     float x = a.x + (5 + in) * k; if (mark) { dl->AddRectFilled(ImVec2(x, a.y + 7 * k), ImVec2(x + 11 * k, a.y + 18 * k), mark); x += 17 * k; }
@@ -332,7 +337,9 @@ static void Lists() {
 void Window(uintptr_t site) {
     MLImGui g; frames++; if (!open_ || !host::ml->ImGui(&g)) return;
     if (host::map.empty() || site != host::site) { Show(false); return; }
-    paper::Begin(g); const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize, size(std::min(1360 * k, all.x - 40 * k), std::min(860 * k, all.y - 80 * k)); bool close = false;
+    paper::Begin(g); ImGui::SetNextFrameWantCaptureKeyboard(true);      // or Backspace would respawn the player, and a Q in a name call the bike
+    static bool words = false; if (!words) { words = true; ImTextInitClassifiers(); }      // the game made the context, so our copy of the library never filled its table of word breaks
+    const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize, size(std::min(1360 * k, all.x - 40 * k), std::min(860 * k, all.y - 80 * k)); bool close = false;
     ImGui::SetNextWindowSize(size, ImGuiCond_Always); if (fresh) { ImGui::SetNextWindowPos(ImVec2(all.x * .5f, all.y * .5f + 10 * k), ImGuiCond_Always, ImVec2(.5f, .5f)); ImGui::SetNextWindowFocus(); }
     if (ImGui::Begin("##planner", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         Work(); paper::Sheet(); close = paper::Title("PLANNER", "Close"); const float side = 224 * k, gap = 10 * k, h = ImGui::GetContentRegionAvail().y - 4 * k, mid = ImGui::GetContentRegionAvail().x - 2 * (side + gap), bar = 34 * k;

@@ -7,7 +7,7 @@ DATA = tomllib.load(open(os.path.join(os.path.dirname(__file__), '..', 'mod', 'p
 
 def bright(c):                                                       # as Bright() in src/plan/mesh.cpp
     v = [int(c[i:i + 2], 16) for i in (1, 3, 5)]; m = max(v + [1])
-    return tuple(int(min(255, x / m * 200 + 55)) for x in v)
+    return tuple(int(min(255, x / m * 230 + 25)) for x in v)
 COLOR = {l['id']: bright(l['color']) for l in DATA['layer']}
 
 class Holo:

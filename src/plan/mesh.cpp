@@ -8,7 +8,7 @@ namespace plan {
 template <class T> static void Out(std::string& s, T v) { char b[sizeof v]; memcpy(b, &v, sizeof v); s.append(b, sizeof v); }
 unsigned Bright(unsigned c) {
     double v[3] = { (double)(c >> 16 & 255), (double)(c >> 8 & 255), (double)(c & 255) }; const double most = std::max({ v[0], v[1], v[2], 1. }); unsigned o = 0;
-    for (double x : v) o = o << 8 | (unsigned)std::clamp(x / most * 200 + 55, 0., 255.);
+    for (double x : v) o = o << 8 | (unsigned)std::clamp(x / most * 230 + 25, 0., 255.);
     return o;
 }
 std::string Mesh(const std::vector<Bar>& bars, unsigned color) {

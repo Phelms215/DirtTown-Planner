@@ -26,7 +26,7 @@ Spot Snap(const Thing& t, double x, double z, float yaw, const Pieces& all, doub
 }
 std::vector<Spot> Row(const Thing& t, Dot from, Dot to, float yaw, const Pieces& all, double near_) {
     const double away = std::hypot(to.x - from.x, to.z - from.z), step = t.step > 0 ? t.step : t.l;
-    if (away < step * .6) return { Snap(t, from.x, from.z, yaw, all, near_) };
+    if (away < (t.step > 0 ? std::min(step * .6, std::max(2., std::max(t.w, t.l) * 1.5)) : step * .6)) return { Snap(t, from.x, from.z, yaw, all, near_) };      // spread ones: a short drag puts one at each end
     double way = std::atan2(to.x - from.x, to.z - from.z); if (!t.free) way = Quarter(way);
     const Spot first = Snap(t, from.x, from.z, (float)way, all, near_); std::vector<Spot> out;
     // spread ones never stand further apart than their step, and the last is where the player let go
