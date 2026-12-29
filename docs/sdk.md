@@ -111,7 +111,7 @@ int n = planner->Pieces("power.pole", poles, 256);       // all whose type start
 for (int i = 0; i < n && i < 256; i++) if (poles[i].state == PLAN_PLANNED) { ... poles[i].at ... }
 ```
 A line or road has the ids of its two ends in `ends`. The plain points a road or pipe runs through are pieces too, of the type `plan.point`.
-`Changes()` goes up whenever anything changes, so ask for the pieces again only then.
+`Piece(id, &p)` reads one of them, and returns 0 when it is gone. `Changes()` goes up whenever anything changes, so ask for the pieces again only then.
 
 ### Add to it
 ```cpp
@@ -119,6 +119,7 @@ PlanPiece p = {}; strcpy_s(p.type, "mymod.pump"); p.at[0] = x; p.at[1] = y; p.at
 uint32_t id = planner->Add(&p);                          // 0: it was not added
 ```
 For a line, set `ends` to two ids. A drain runs from the first one down to the second. `layer` and `drawing` may stay empty: then it is on its kind's layer and on the drawing the player has open.
+`Remove(id)` takes a piece away, and any line that hung on it.
 
 ### A kind from code
 `Tell` takes a `PlanKind` with the same fields as the text file. Use it when what a piece needs has to be worked out: `needs` is a function of yours.
@@ -126,6 +127,15 @@ For a line, set `ends` to two ids. A drain runs from the first one down to the s
 PlanKind k = {}; k.type = "mymod.pump"; k.title = "Booster pump"; k.layer = "water"; k.shape = PLAN_THING; k.flags = PLAN_FREE;
 k.w = 1.6f; k.l = 2; k.h = 1.4f; k.needs = PumpNeeds; planner->Tell(&k);
 ```
+
+`Kinds` lists every kind there is, Planner's own, yours and other mods'.
+
+### What it takes
+```cpp
+static PlanNeed list[64];
+int n = planner->Needs("", list, 64);      // all that is still to be built. Or the name of one drawing
+```
+Each has an item and an amount. A shop can offer just that, or a job can ask for it.
 
 ### Notes on a piece
 `SetNote(id, "mymod.pressure", "4")` keeps a text of yours on a piece, and `Note` reads it. It is saved with the plan and copied with it. The note
