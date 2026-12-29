@@ -1,49 +1,69 @@
-// One record per piece of every mod's work: a form, a slab, a pole, a span of wire. Planned, built or damaged is the same
-// record in another state, so plans, building, blueprints and storm damage are one thing. One file per map.
+// Everything on the plan of one map: one record for each pole, pipe, pad and stretch of road. A plan is one file.
 #pragma once
 #include "data.h"
 #include <cstdint>
-#include <functional>
 #include <map>
+#include <string>
+#include <vector>
 
 namespace plan {
 enum class State { planned, built, damaged };
 struct Piece {
     uint32_t id = 0;
-    std::string type, layer;                                       // "concrete.curb"; the layer it is shown on in Planner
+    std::string type, layer;                                       // "power.pole", "power"
     State state = State::planned;
     double at[3] = {}; float yaw = 0;
-    std::vector<uint32_t> ends;                                    // the pieces it joins, as a wire its poles
-    std::string plan;                                              // the drawing it came from
-    Table more;                                                    // what only its own mod knows, all under "x." in the file
+    std::vector<uint32_t> ends;                                    // a line: the two pieces it joins
+    std::string plan;                                              // the drawing it is on
+    Table more;                                                    // notes, its own and other mods', written as "x." keys
+    bool operator==(const Piece& o) const;
 };
 struct Need { std::string item; double amount; };                  // what building one takes
-struct Kind {                                                      // a mod tells Core of each type once
-    std::string type, title, layer, metric;                        // metric: what contracts count, "" for none
-    std::function<double(const Piece&)> size;                      // how much of the metric one is; 1 when empty
-    std::function<std::vector<Need>(const Piece&)> needs;
-};
+
 class Pieces {
 public:
-    void Tell(const Kind& k) { kinds[k.type] = k; }
-    const Kind* About(const std::string& type) const;
-    uint32_t Add(Piece p);                                         // gives it its id; 0 when an end is not there
-    bool Remove(uint32_t id);                                      // and whatever hung on it: a wire without its pole
-    Piece* Get(uint32_t id);
+    uint32_t Add(Piece p);                                         // gives it its id. 0: an end is not there
+    void Put(const Piece& p);                                      // back under the id it had, for undo
+    bool Remove(uint32_t id);                                      // and any line that hung on it
+    void Sweep();                                                  // takes away lines that lost an end
+    const Piece* Get(uint32_t id) const;
+    Piece* Edit(uint32_t id);                                      // counts as a change
     const std::map<uint32_t, Piece>& All() const { return pieces; }
-    std::vector<uint32_t> Near(double x, double z, double r) const;
-    std::map<std::string, double> Metrics() const;                 // of what is built
-    std::map<std::string, double> Needs(const std::string& plan = "") const;   // of what is planned: the material list
-    // A blueprint: pieces relative to a point, to put down again elsewhere, turned.
+    unsigned Changes() const { return changes; }
+    void Clear() { pieces.clear(); next = 1; changes++; }
+
+    // What stands in the world goes with the game's save, but the plan is kept at once. So a piece that was built remembers
+    // what it was before, until the game has been saved. If the player goes back to the save instead, it is that again.
+    bool Turn(uint32_t id, State now);
+    void Settle();                                                 // the game was saved
+    int Revert();                                                  // the map was opened again without a save in between. Returns how many went back
+
+    // A blueprint: pieces relative to a point, to put down again somewhere else
     std::string Copy(const std::vector<uint32_t>& ids, double x, double z) const;
-    bool Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& plan, std::vector<uint32_t>* out, std::string* why);
-    // What a scenario puts on a map: its [[piece]] tables, at = [x, z] on the map, their ids only among themselves.
-    bool Lay(const Data& d, const std::function<double(double, double)>& ground, std::vector<uint32_t>* out, std::string* why);
+    bool Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& drawing, std::vector<uint32_t>* out, std::string* why);
+    static bool Read(const std::string& blueprint, std::map<uint32_t, Piece>* out, std::string* why);
+
     std::string Save() const;
     bool Load(const std::string& text, std::string* why);
-    void Clear() { pieces.clear(); next = 1; }
 private:
-    std::map<uint32_t, Piece> pieces; std::map<std::string, Kind> kinds;
-    uint32_t next = 1;
+    std::map<uint32_t, Piece> pieces; uint32_t next = 1; unsigned changes = 0;
+};
+const char* Word(State s);
+
+// Undo and redo. Wrap each thing the player does in Begin and End
+class History {
+public:
+    void Begin(const Pieces& all);
+    bool End(const Pieces& all);                                   // false: nothing changed, so there is nothing to undo
+    bool Undo(Pieces& all);
+    bool Redo(Pieces& all);
+    size_t Undos() const { return done.size(); }
+    size_t Redos() const { return undone.size(); }
+    void Clear() { done.clear(); undone.clear(); }
+private:
+    struct Was { bool had = false, has = false; Piece before, after; };
+    using Step = std::map<uint32_t, Was>;
+    static void Apply(Pieces& all, const Step& s, bool back);
+    std::map<uint32_t, Piece> start; std::vector<Step> done, undone;
 };
 }

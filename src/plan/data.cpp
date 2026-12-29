@@ -27,6 +27,7 @@ template <class T> static std::vector<T> List(const Value* v) {
 }
 std::vector<double> Table::Numbers(const std::string& key) const { return List<double>(Find(key)); }
 std::vector<std::string> Table::Texts(const std::string& key) const { return List<std::string>(Find(key)); }
+void Table::Drop(const std::string& key) { std::erase_if(keys, [&](const auto& k) { return k.first == key; }); }
 Table& Table::Set(const std::string& key, Value v) {
     for (auto& [k, old] : keys) if (k == key) { old = std::move(v); return *this; }
     keys.emplace_back(key, std::move(v));

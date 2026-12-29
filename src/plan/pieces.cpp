@@ -5,123 +5,146 @@
 
 namespace plan {
 static const char* const STATE[] = { "planned", "built", "damaged" };
-const Kind* Pieces::About(const std::string& type) const { const auto i = kinds.find(type); return i == kinds.end() ? nullptr : &i->second; }
-Piece* Pieces::Get(uint32_t id) { const auto i = pieces.find(id); return i == pieces.end() ? nullptr : &i->second; }
+static const char* const WAS = "was";                              // the note Turn leaves until the game is saved
+const char* Word(State s) { return STATE[(int)s]; }
+static int StateOf(const std::string& s) { for (int i = 0; i < 3; i++) if (s == STATE[i]) return i; return -1; }
+
+bool Piece::operator==(const Piece& o) const {
+    return id == o.id && type == o.type && layer == o.layer && state == o.state && at[0] == o.at[0] && at[1] == o.at[1] && at[2] == o.at[2]
+        && yaw == o.yaw && ends == o.ends && plan == o.plan && more.keys == o.more.keys;
+}
+const Piece* Pieces::Get(uint32_t id) const { const auto i = pieces.find(id); return i == pieces.end() ? nullptr : &i->second; }
+Piece* Pieces::Edit(uint32_t id) { const auto i = pieces.find(id); if (i == pieces.end()) return nullptr; changes++; return &i->second; }
 uint32_t Pieces::Add(Piece p) {
     for (uint32_t e : p.ends) if (!pieces.count(e)) return 0;
-    p.id = next++;
-    if (const Kind* k = About(p.type); k && p.layer.empty()) p.layer = k->layer;
-    const uint32_t id = p.id;
+    const uint32_t id = p.id = next++; changes++;
     pieces.emplace(id, std::move(p));
     return id;
 }
+void Pieces::Put(const Piece& p) { pieces[p.id] = p; next = std::max(next, p.id + 1); changes++; }
 bool Pieces::Remove(uint32_t id) {
     if (!pieces.erase(id)) return false;
-    std::vector<uint32_t> hung;
-    for (const auto& [i, p] : pieces) if (std::count(p.ends.begin(), p.ends.end(), id)) hung.push_back(i);
-    for (uint32_t i : hung) Remove(i);
+    changes++;
+    std::erase_if(pieces, [&](const auto& p) { return std::count(p.second.ends.begin(), p.second.ends.end(), id) != 0; });      // nothing hangs on a line
     return true;
 }
-std::vector<uint32_t> Pieces::Near(double x, double z, double r) const {
-    std::vector<uint32_t> out;
-    for (const auto& [i, p] : pieces) if (std::hypot(p.at[0] - x, p.at[2] - z) <= r) out.push_back(i);
-    return out;
+void Pieces::Sweep() {
+    std::erase_if(pieces, [&](const auto& p) { return std::any_of(p.second.ends.begin(), p.second.ends.end(), [&](uint32_t e) { return !pieces.count(e); }); });
+    changes++;
 }
-std::map<std::string, double> Pieces::Metrics() const {
-    std::map<std::string, double> out;
-    out["broken"] = 0;
-    for (const auto& [t, k] : kinds) if (!k.metric.empty()) out[k.metric] += 0;     // one that fell back to nothing says so
-    for (const auto& [i, p] : pieces) if (p.state == State::built) if (const Kind* k = About(p.type); k && !k->metric.empty()) out[k->metric] += k->size ? k->size(p) : 1;
-    for (const auto& [i, p] : pieces) out["broken"] += p.state == State::damaged;
-    return out;
+
+bool Pieces::Turn(uint32_t id, State now) {
+    Piece* p = Edit(id); if (!p) return false;
+    if (p->state == now) return true;
+    if (!p->more.Find(WAS)) p->more.Set(WAS, STATE[(int)p->state]);
+    p->state = now; if (p->more.Text(WAS) == STATE[(int)now]) p->more.Drop(WAS);
+    return true;
 }
-std::map<std::string, double> Pieces::Needs(const std::string& plan) const {
-    std::map<std::string, double> out;
-    for (const auto& [i, p] : pieces) if (p.state == State::planned && (plan.empty() || p.plan == plan)) if (const Kind* k = About(p.type); k && k->needs) for (const Need& n : k->needs(p)) out[n.item] += n.amount;
-    return out;
+void Pieces::Settle() { for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { p.more.Drop(WAS); changes++; } }
+int Pieces::Revert() {
+    int n = 0;
+    for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { if (const int s = StateOf(p.more.Text(WAS)); s >= 0) { p.state = (State)s; n++; } p.more.Drop(WAS); changes++; }
+    return n;
 }
-static void Put(Table& t, const Piece& p) {
+
+// ---- files
+static void Write(Table& t, const Piece& p) {
     Array ends; for (uint32_t e : p.ends) ends.push_back((double)e);
     t.Set("id", (double)p.id).Set("type", p.type).Set("layer", p.layer).Set("state", STATE[(int)p.state]).Set("at", Array{ p.at[0], p.at[1], p.at[2] }).Set("yaw", (double)p.yaw).Set("ends", ends).Set("plan", p.plan);
     for (const auto& [k, v] : p.more.keys) t.Set("x." + k, v);
 }
-static bool Get(const Table& t, Piece* p, std::string* why) {
-    const std::vector<double> at = t.Numbers("at");
-    p->id = (uint32_t)t.Number("id"); p->type = t.Text("type"); p->layer = t.Text("layer"); p->plan = t.Text("plan"); p->yaw = (float)t.Number("yaw");
-    const std::string s = t.Text("state"); int n = -1; for (int i = 0; i < 3; i++) if (s == STATE[i]) n = i;
-    if (!p->id || p->type.empty() || n < 0 || at.size() != 3) { if (why) *why = "piece " + std::to_string(p->id) + " makes no sense"; return false; }
-    p->state = (State)n; for (int i = 0; i < 3; i++) p->at[i] = at[(size_t)i];
-    for (double e : t.Numbers("ends")) p->ends.push_back((uint32_t)e);
+static bool Read(const Table& t, Piece* p, std::string* why) {
+    const std::vector<double> at = t.Numbers("at"); const int state = StateOf(t.Text("state", "planned")); const double id = t.Number("id");
+    p->type = t.Text("type"); p->layer = t.Text("layer"); p->plan = t.Text("plan"); p->yaw = (float)t.Number("yaw");
+    const bool fine = id >= 1 && id < 4e9 && !p->type.empty() && state >= 0 && at.size() == 3 && std::isfinite(p->yaw) && std::all_of(at.begin(), at.end(), [](double v) { return std::isfinite(v); });
+    if (!fine) { if (why) *why = "piece " + std::to_string((long long)(std::isfinite(id) ? id : 0)) + " cannot be read"; return false; }
+    p->id = (uint32_t)id; p->state = (State)state; std::copy(at.begin(), at.end(), p->at);
+    for (double e : t.Numbers("ends")) { if (!(e >= 1 && e < 4e9)) { if (why) *why = "piece " + std::to_string(p->id) + " joins one that is not there"; return false; } p->ends.push_back((uint32_t)e); }
     for (const auto& [k, v] : t.keys) if (k.rfind("x.", 0) == 0) p->more.Set(k.substr(2), v);
     return true;
 }
+static bool ReadAll(const std::string& text, std::map<uint32_t, Piece>* out, Data* d, std::string* why) {
+    if (!Parse(text, d, why)) return false;
+    if (d->top.Number("format") != 1) { if (why) *why = "it is not a plan, or it was made with a newer Planner"; return false; }
+    for (const Table* t : d->All("piece")) {
+        Piece p; if (!Read(*t, &p, why)) return false;
+        const uint32_t id = p.id;
+        if (!out->emplace(id, std::move(p)).second) { if (why) *why = "two pieces have number " + std::to_string(id); return false; }
+    }
+    for (const auto& [i, p] : *out) {
+        bool fine = p.ends.empty() || p.ends.size() == 2;
+        for (uint32_t e : p.ends) { const auto o = out->find(e); fine = fine && o != out->end() && o->second.ends.empty(); }
+        if (!fine) { if (why) *why = "piece " + std::to_string(i) + " joins one that is not there"; return false; }
+    }
+    return true;
+}
+bool Pieces::Read(const std::string& blueprint, std::map<uint32_t, Piece>* out, std::string* why) { Data d; out->clear(); return ReadAll(blueprint, out, &d, why); }
 std::string Pieces::Save() const {
     Data d; d.top.Set("format", 1).Set("next", (double)next);
-    for (const auto& [i, p] : pieces) Put(d.Add("piece"), p);
-    return Write(d);
-}
-static bool Read(const std::string& text, std::map<uint32_t, Piece>* out, Data* d, std::string* why) {
-    if (!Parse(text, d, why)) return false;
-    if (d->top.Number("format") != 1) { if (why) *why = "this file is from a newer version"; return false; }
-    for (const Table* t : d->All("piece")) {
-        Piece p; if (!Get(*t, &p, why)) return false;
-        const uint32_t id = p.id;
-        if (!out->emplace(id, std::move(p)).second) { if (why) *why = "two pieces are number " + std::to_string(id); return false; }
-    }
-    for (const auto& [i, p] : *out) for (uint32_t e : p.ends) if (!out->count(e)) { if (why) *why = "piece " + std::to_string(i) + " joins one that is not there"; return false; }
-    return true;
+    for (const auto& [i, p] : pieces) plan::Write(d.Add("piece"), p);
+    return plan::Write(d);
 }
 bool Pieces::Load(const std::string& text, std::string* why) {
     Data d; std::map<uint32_t, Piece> all;
-    if (!Read(text, &all, &d, why)) return false;
-    pieces = std::move(all);
-    next = std::max((uint32_t)d.top.Number("next", 1), pieces.empty() ? 1u : pieces.rbegin()->first + 1);
+    if (!ReadAll(text, &all, &d, why)) return false;
+    const double n = d.top.Number("next", 1);
+    pieces = std::move(all); changes++;
+    next = std::max(n >= 1 && n < 4e9 ? (uint32_t)n : 1u, pieces.empty() ? 1u : pieces.rbegin()->first + 1);
     return true;
 }
-bool Pieces::Lay(const Data& d, const std::function<double(double, double)>& ground, std::vector<uint32_t>* out, std::string* why) {
-    std::map<double, uint32_t> now; std::vector<Piece> all; std::vector<double> ids; auto no = [&](const std::string& w) { if (why) *why = w; return false; };
-    for (const Table* t : d.All("piece")) {                       // all of them read before any is put down
-        Piece p; const auto at = t->Numbers("at"); const double id = t->Number("id"); const std::string s = t->Text("state", "built"); int n = -1; for (int i = 0; i < 3; i++) if (s == STATE[i]) n = i;
-        p.type = t->Text("type"); p.layer = t->Text("layer"); p.yaw = (float)(t->Number("turned") * 0.0174532925); p.ends.clear();
-        if (p.type.empty() || n < 0) return no("a [[piece]] needs a type, and a state of planned, built or damaged");
-        if (!(id > 0) || now.count(id)) return no("each [[piece]] needs an id of its own above 0");
-        for (double e : t->Numbers("ends")) { if (!now.count(e)) return no("piece " + std::to_string((int)id) + " joins one that does not come before it"); p.ends.push_back((uint32_t)e); }
-        if (p.ends.empty() && at.size() != 2) return no("piece " + std::to_string((int)id) + " needs at = [x, z]");
-        for (const auto& [k, v] : t->keys) if (k != "id" && k != "type" && k != "layer" && k != "at" && k != "turned" && k != "ends" && k != "state") p.more.keys.push_back({ k, v });      // what only its mod knows
-        p.state = (State)n; if (at.size() == 2) { p.at[0] = at[0]; p.at[2] = at[1]; p.at[1] = ground(at[0], at[1]); if (!std::isfinite(p.at[1])) return no("piece " + std::to_string((int)id) + " is off the map"); }
-        now[id] = 0; ids.push_back(id); all.push_back(p);
-    }
-    for (size_t i = 0; i < all.size(); i++) { for (uint32_t& e : all[i].ends) e = now[e]; const uint32_t id = Add(all[i]); now[ids[i]] = id; if (out) out->push_back(id); }
-    return true;
-}
+
+// ---- blueprints
 std::string Pieces::Copy(const std::vector<uint32_t>& ids, double x, double z) const {
-    Data d; d.top.Set("format", 1);
-    const std::set<uint32_t> in(ids.begin(), ids.end());
-    double low = 1e9; for (uint32_t i : in) if (const auto f = pieces.find(i); f != pieces.end() && f->second.ends.empty()) low = std::min(low, f->second.at[1]);   // a wire has no height of its own
-    if (low > 1e8) low = 0;
-    for (uint32_t i : in) {
-        const auto f = pieces.find(i); if (f == pieces.end()) continue;
-        Piece p = f->second;
-        if (!std::all_of(p.ends.begin(), p.ends.end(), [&](uint32_t e) { return in.count(e); })) continue;   // half a wire is no wire
-        p.at[0] -= x; p.at[1] -= p.ends.empty() ? low : 0; p.at[2] -= z; p.state = State::planned; p.plan.clear();
-        Put(d.Add("piece"), p);
+    Data d; d.top.Set("format", 1); std::set<uint32_t> in(ids.begin(), ids.end());
+    for (uint32_t i : ids) if (const Piece* p = Get(i)) in.insert(p->ends.begin(), p->ends.end());      // a wire takes its poles along
+    double low = 1e9; for (uint32_t i : in) if (const Piece* p = Get(i); p && p->ends.empty()) low = std::min(low, p->at[1]);
+    if (low > 1e8) return "";
+    for (uint32_t i : in) if (const Piece* f = Get(i)) {
+        Piece p = *f; const bool line = !p.ends.empty();
+        if (!line) { p.at[0] -= x; p.at[1] -= low; p.at[2] -= z; }
+        if (const std::vector<double> y = p.more.Numbers("y"); y.size() == 2) p.more.Set("y", Array{ y[0] - low, y[1] - low });      // how deep a pipe lies
+        p.more.Drop(WAS); p.state = State::planned; p.plan.clear();
+        plan::Write(d.Add("piece"), p);
     }
-    return Write(d);
+    return plan::Write(d);
 }
-bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& plan, std::vector<uint32_t>* out, std::string* why) {
-    Data d; std::map<uint32_t, Piece> all;
-    if (!Read(blueprint, &all, &d, why)) return false;
-    // new numbers for all first, as a piece may join a later one
-    std::map<uint32_t, uint32_t> now; for (const auto& [i, p] : all) now[i] = next++;
+bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& drawing, std::vector<uint32_t>* out, std::string* why) {
+    std::map<uint32_t, Piece> all; if (!Read(blueprint, &all, why)) return false;
+    if (all.empty()) { if (why) *why = "there is nothing in it"; return false; }
+    std::map<uint32_t, uint32_t> now; for (const auto& [i, p] : all) now[i] = next++;      // new numbers for all first, as a piece may join a later one
     const double s = std::sin(yaw), c = std::cos(yaw);
     for (auto& [i, p] : all) {
         const double px = p.at[0], pz = p.at[2];
-        p.at[0] = x + px * c + pz * s; p.at[1] += p.ends.empty() ? y : 0; p.at[2] = z - px * s + pz * c;
-        p.yaw = std::remainder(p.yaw + yaw, 6.2831853f); p.id = now[i]; p.plan = plan; p.state = State::planned;
+        if (p.ends.empty()) { p.at[0] = x + px * c + pz * s; p.at[1] += y; p.at[2] = z - px * s + pz * c; p.yaw = std::remainder(p.yaw + yaw, 6.2831853f); }
+        if (const std::vector<double> d = p.more.Numbers("y"); d.size() == 2) p.more.Set("y", Array{ d[0] + y, d[1] + y });
+        p.id = now[i]; p.plan = drawing; p.state = State::planned;
         for (uint32_t& e : p.ends) e = now[e];
         if (out) out->push_back(p.id);
         pieces.emplace(p.id, std::move(p));
     }
+    changes++; return true;
+}
+
+// ---- undo
+void History::Begin(const Pieces& all) { start = all.All(); }
+bool History::End(const Pieces& all) {
+    Step s; const auto& now = all.All();
+    for (const auto& [id, p] : start) if (const auto i = now.find(id); i == now.end()) s[id] = { true, false, p, {} }; else if (!(i->second == p)) s[id] = { true, true, p, i->second };
+    for (const auto& [id, p] : now) if (!start.count(id)) s[id] = { false, true, {}, p };
+    start.clear(); if (s.empty()) return false;
+    done.push_back(std::move(s)); undone.clear(); if (done.size() > 100) done.erase(done.begin());
     return true;
 }
+void History::Apply(Pieces& all, const Step& s, bool back) {
+    for (const auto& [id, w] : s) {
+        const bool want = back ? w.had : w.has, left = back ? w.has : w.had; const Piece &to = back ? w.before : w.after, &from = back ? w.after : w.before; const Piece* now = all.Get(id);
+        if (want) {
+            Piece p = to; if (now && left && now->state != from.state) { p.state = now->state; p.more = now->more; }      // it was built since: that is not undone
+            all.Put(p);
+        } else if (now && !(now->state != State::planned && from.state == State::planned)) all.Remove(id);
+    }
+    all.Sweep();
+}
+bool History::Undo(Pieces& all) { if (done.empty()) return false; Apply(all, done.back(), true); undone.push_back(std::move(done.back())); done.pop_back(); return true; }
+bool History::Redo(Pieces& all) { if (undone.empty()) return false; Apply(all, undone.back(), false); done.push_back(std::move(undone.back())); undone.pop_back(); return true; }
 }

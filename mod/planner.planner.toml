@@ -89,6 +89,8 @@ size = [0.05, 0, 0]
 reach = 75
 ends = "power.pole"
 high = 11.8
+wires = 3
+apart = 1.05
 needs = ["power_wire_m 3 m"]
 [[kind]]
 type = "tower.delta"
@@ -120,6 +122,8 @@ size = [0.08, 0, 0]
 reach = 180
 ends = "tower."
 high = 17
+wires = 3
+apart = 5
 needs = ["hv_wire_m 3 m"]
 [[kind]]
 type = "power.cable"

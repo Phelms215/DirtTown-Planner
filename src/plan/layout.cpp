@@ -93,14 +93,36 @@ Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, c
 Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join) {
     Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .25) q.push_back(d);
     if (q.size() < 2) return c;
-    // it may start and end at any thing or point that stands there: a hydrant, a house, another pipe's bend
-    auto End = [&](Dot d) { uint32_t id = 0; double best = join; for (const auto& [i, p] : all.All()) if (p.ends.empty()) { if (p.type == POINT && p.layer != t.layer) continue; if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < best) { best = a; id = i; } } return id; };
-    c.first = End(q.front()); c.last = End(q.back()); if (c.first == c.last) c.last = 0; const auto& pieces = all.All();
-    if (c.first) { const Piece& p = pieces.at(c.first); q.front() = { p.at[0], p.at[2] }; } if (c.last) { const Piece& p = pieces.at(c.last); q.back() = { p.at[0], p.at[2] }; }
+    // it may start and end at any thing that stands there, at a bend of another pipe of its layer, or anywhere along one
+    const auto& pieces = all.All();
+    auto Join = [&](Dot& d, uint32_t* piece, uint32_t* line) {
+        double best = join; Dot to = d;
+        for (const auto& [i, p] : pieces) if (p.ends.empty() && (p.type != POINT || p.layer == t.layer)) if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < best) { best = a; *piece = i; to = { p.at[0], p.at[2] }; }
+        if (!*piece) for (const auto& [i, p] : pieces) if (p.ends.size() == 2 && p.layer == t.layer) {
+            const Piece &a = pieces.at(p.ends[0]), &b = pieces.at(p.ends[1]); if (a.type != POINT && b.type != POINT && !p.more.Find("y")) continue;      // a wire overhead is not joined from below
+            const double ux = b.at[0] - a.at[0], uz = b.at[2] - a.at[2], s = std::clamp(((d.x - a.at[0]) * ux + (d.z - a.at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.), x = a.at[0] + ux * s, z = a.at[2] + uz * s;
+            if (const double far_ = std::hypot(x - d.x, z - d.z); far_ < best) { best = far_; *line = i; to = { x, z }; }
+        }
+        d = to;
+    };
+    Join(q.front(), &c.first, &c.first_line); Join(q.back(), &c.last, &c.last_line);
+    if (c.first == c.last) c.last = 0;
+    if (c.first_line == c.last_line) c.last_line = 0;
     for (const Dot& d : q) { const double y = g(d.x, d.z); if (!std::isfinite(y)) { c.off = true; continue; } c.p.push_back({ d.x, d.z, y, y - t.depth }); }
     if (c.p.size() < 2) { Course none; none.off = c.off; return none; }
+    auto Meet = [&](uint32_t id, uint32_t line, Along& w) {        // where it joins a pipe it lies as deep as that one
+        if (id && pieces.at(id).type == POINT) w.y = pieces.at(id).at[1];
+        else if (line) { const Piece& l = pieces.at(line); const std::vector<double> y = l.more.Numbers("y"); if (y.size() == 2) { const Piece &a = pieces.at(l.ends[0]), &b = pieces.at(l.ends[1]); const double m = std::hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]); w.y = y[0] + (y[1] - y[0]) * (m > 1e-6 ? std::hypot(w.x - a.at[0], w.z - a.at[2]) / m : 0); } }
+    };
+    Meet(c.first, c.first_line, c.p.front()); Meet(c.last, c.last_line, c.p.back());
     if (t.fall > 0) for (size_t i = 1; i < c.p.size(); i++) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y - t.fall * Gap(c, i - 1));      // a drain only ever goes down
     Measure(c, std::max(.4, t.w + .3)); return c;
+}
+
+double LineEnd(const Pieces& all, const Thing& t, const Piece& line, int end) {
+    if (const std::vector<double> y = line.more.Numbers("y"); y.size() == 2) return y[(size_t)end];
+    const Piece* p = line.ends.size() == 2 ? all.Get(line.ends[(size_t)end]) : nullptr; if (!p) return 0;
+    return p->type == POINT ? p->at[1] : p->at[1] - t.depth;
 }
 
 // ---- what is wrong
@@ -122,8 +144,8 @@ std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g)
             if (const double d = (e.a->at[1] + e.b->at[1]) / 2 - y; std::fabs(d) > 1.5) { snprintf(s, sizeof s, d > 0 ? "Road needs %.1f m of fill here" : "Road needs a %.1f m deep cut here", std::fabs(d)); say(x, z); }
         }
     }
-    // buried things: how deep they really are at both ends, by their own heights
-    auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? (e.a->type == POINT ? e.a->at[1] : e.a->at[1] - e.t->depth) * (1 - q) + (e.b->type == POINT ? e.b->at[1] : e.b->at[1] - e.t->depth) * q : 0; };
+    auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? LineEnd(all, *e.t, *e.p, 0) * (1 - q) + LineEnd(all, *e.t, *e.p, 1) * q : 0; };
+    for (const Seg& e : segs) if (open(e.p) && e.t->fall > 0) if (const double m = Length(*e.p, all); m > 1 && std::fabs(Under(e, 1) - Under(e, 0)) < e.t->fall * m * .9) { snprintf(s, sizeof s, "%s is too flat to drain", Short(e.t->title).c_str()); say((e.a->at[0] + e.b->at[0]) / 2, (e.a->at[2] + e.b->at[2]) / 2); }
     for (size_t i = 0; i < segs.size(); i++) for (size_t j = i + 1; j < segs.size(); j++) {
         const Seg &e = segs[i], &o = segs[j]; if (!open(e.p) && !open(o.p)) continue;
         const bool re = e.t->shape == Shape::road, ro = o.t->shape == Shape::road, be = e.t->depth > 0, bo = o.t->depth > 0; if (re != ro || be != bo) continue;      // a wire may cross a road, and a pipe may pass under one

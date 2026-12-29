@@ -1,15 +1,15 @@
 #include "check.h"
 #include "../src/plan/file.h"
-#include "../src/plan/layout.h"
+#include "../src/plan/edit.h"
 #include <cmath>
 using namespace plan;
 static bool Says(const std::vector<Warning>& w, const char* t) { for (const Warning& x : w) if (x.text.find(t) != std::string::npos) return true; return false; }
 static void Show(const char* what, const std::vector<Warning>& w) { for (const Warning& x : w) printf("  %s: %s at %.0f %.0f\n", what, x.text.c_str(), x.x, x.z); }
-// puts a worked out road or pipe into the plan, as the board does it
-static void Put(Pieces& all, const Thing& t, const Course& c) { uint32_t was = 0; for (size_t i = 0; i < c.p.size(); i++) { uint32_t id = i == 0 ? c.first : i + 1 == c.p.size() ? c.last : 0; if (!id) { Piece p; p.type = POINT; p.layer = t.layer; p.at[0] = c.p[i].x; p.at[1] = c.p[i].y; p.at[2] = c.p[i].z; id = all.Add(p); } if (i) { Piece p; p.type = t.type; p.layer = t.layer; p.ends = { was, id }; CHECK(all.Add(p)); } was = id; } }
-static uint32_t Stand(Pieces& all, const Thing& t, double x, double z, float yaw = 0) { Piece p; p.type = t.type; p.layer = t.layer; p.at[0] = x; p.at[2] = z; p.yaw = yaw; return all.Add(p); }
+static const Ground LEVEL = [](double, double) { return 0.; }; static const Catalog* kinds;
+static uint32_t Stand(Pieces& all, const Thing& t, double x, double z, float yaw = 0) { Pen p{ all, *kinds, LEVEL, "" }; return Stand(p, t, Spot{ x, z, yaw }); }
+static void Put(Pieces& all, const Thing& t, const Course& c) { Pen p{ all, *kinds, LEVEL, "" }; CHECK(Lay(p, t, c) == (int)c.p.size() - 1); }
 int main() {
-    std::string text; ReadFile("mod/planner.planner.toml", &text); Catalog c; CHECK(c.Read(text, "planner", nullptr));
+    std::string text; ReadFile("mod/planner.planner.toml", &text); Catalog c; CHECK(c.Read(text, "planner", nullptr)); kinds = &c;
     auto K = [&](const char* t) -> const Thing& { const Thing* k = c.Find(t); if (!k) { printf("no kind %s\n", t); exit(1); } return *k; };
     const Ground flat = [](double x, double z) { return std::fabs(x) > 500 || std::fabs(z) > 500 ? NAN : 0.; }, hill = [](double x, double) { return 20 * std::exp(-x * x / 800); }, slope = [](double x, double) { return -.02 * x; };
     { Pieces all; const Spot s = Snap(K("concrete.slab.curb"), 1.03, 2.2, .2f, all, .6); CHECK(std::fabs(std::fmod(s.x - .125, .25)) < 1e-6 && std::fabs(s.yaw) < 1e-6);      // its edges lie on quarter metres

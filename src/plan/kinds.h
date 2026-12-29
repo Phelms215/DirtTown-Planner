@@ -16,6 +16,7 @@ struct Thing {
     bool free = false, hidden = false;
     double w = 1, l = 1, h = 1;
     double reach = 0, depth = 0, high = 0, grade = 0, fall = 0, step = 0;      // high: how far up a line hangs. fall: the least a drain must drop, rise over run
+    int wires = 1; double apart = 0;                               // a line overhead: how many side by side, and how far from one another
     std::vector<Use> uses;
     std::function<std::vector<Need>(const Piece&)> asks;           // a code mod's own answer, in place of `uses`
 };

@@ -1,5 +1,5 @@
 // Data files: the part of TOML we use. Tables, [[lists of tables]], strings, numbers, true/false and one-line arrays.
-// Nothing in src/core knows of the game or of Windows, so test/run.sh can try all of it alone.
+// Nothing in src/plan knows of the game or of Windows, so test/run.sh can try all of it alone.
 #pragma once
 #include <string>
 #include <variant>
@@ -17,6 +17,7 @@ struct Value {
     Value(const char* s) : v(std::string(s)) {}
     Value(std::string s) : v(std::move(s)) {}
     Value(Array a) : v(std::move(a)) {}
+    friend bool operator==(const Value& a, const Value& b) { return a.v == b.v; }
 };
 struct Table {
     std::vector<std::pair<std::string, Value>> keys;               // in the file's order
@@ -27,6 +28,7 @@ struct Table {
     std::vector<double> Numbers(const std::string& key) const;
     std::vector<std::string> Texts(const std::string& key) const;
     Table& Set(const std::string& key, Value v);
+    void Drop(const std::string& key);
 };
 struct Section { std::string name; bool listed; Table table; };    // [name] or [[name]]
 struct Data {

@@ -27,12 +27,14 @@ struct Course {                                                    // a road or 
     double steepest = 0;                                           // of what was laid out, rise over run
     bool off = false;                                              // part of it is off the map
     uint32_t first = 0, last = 0;                                  // pieces it joins on to at its ends
+    uint32_t first_line = 0, last_line = 0;                        // or lines it joins somewhere along their way
 };
 // A road: a curve through the points, evened out until no part is steeper than its kind allows
 Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g);
 // A buried pipe or cable: straight from point to point. A drain keeps falling from its first point to its last
 Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join);
 
+double LineEnd(const Pieces& all, const Thing& t, const Piece& line, int end);      // how high a buried line's pipe lies at one end
 struct Warning { std::string text; double x, z; };
 std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g);
 bool Covers(const Thing& t, const Piece& p, double x, double z, double more);      // is this point on it
