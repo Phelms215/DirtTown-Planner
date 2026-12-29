@@ -13,7 +13,7 @@ extern const MLApi* ml;
 extern plan::Pieces pieces; extern plan::Catalog kinds; extern plan::History history;
 extern std::string map, title, drawing;                            // map: "" when none is open. drawing: new pieces go on this one
 extern std::set<std::string> hidden, hidden_drawings;              // layers and drawings that are switched off, on the map and in the world
-extern bool holograms; extern uintptr_t site; extern double me[3];
+extern bool holograms, controls_board, controls_world; extern uintptr_t site; extern double me[3];
 extern plan::Ground ground;
 
 void Start(const std::string& folder);                             // the mod's own folder

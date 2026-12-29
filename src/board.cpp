@@ -1,4 +1,5 @@
 #include "board.h"
+#include "controls.h"
 #include "game/game.h"
 #include "host.h"
 #include "world.h"
@@ -14,7 +15,7 @@ namespace board {
 using host::pieces; using host::kinds; using host::history; using plan::Dot; using plan::Piece; using plan::Shape; using plan::Spot; using plan::State; using plan::Thing;
 static constexpr float PI = 3.14159265f;
 enum Tool { SELECT, PLACE, PASTE, MEASURE };
-static bool open_ = false, fresh = false, help = false; static unsigned frames = 0;
+static bool open_ = false, fresh = false; static unsigned frames = 0;
 static Tool tool = SELECT; static std::string chosen, unfolded = "roads";      // the kind to place, and the layer whose list is open
 static std::set<uint32_t> picked; static uint32_t from = 0; static std::vector<Dot> clicked; static float turn = 0;
 static bool dragging = false, moving = false; static double dx0, dz0; static std::string print, print_text; static std::map<uint32_t, Piece> print_parts;
@@ -50,7 +51,7 @@ static void Watch() {
 }
 void Show(bool on) {
     if (on && host::map.empty()) return;
-    Watch(); escaped = false; hold = on; open_ = fresh = on; help = false; Take(SELECT); if (on) { cx = host::me[0]; cz = host::me[2]; }
+    Watch(); escaped = false; hold = on; open_ = fresh = on; Take(SELECT); if (on) { cx = host::me[0]; cz = host::me[2]; }
     host::ml->FreeMouse(host::MOD, on);
 }
 void Site() { picked.clear(); Take(SELECT); if (open_) Show(false); print.clear(); named = 0; }
@@ -180,7 +181,7 @@ static void Finish(const Thing& k) {                               // the road o
 }
 static void Map(ImVec2 size) {
     View v; v.a = ImGui::GetCursorScreenPos(); v.b = ImVec2(v.a.x + size.x, v.a.y + size.y); ImGuiIO& io = ImGui::GetIO(); ImDrawList* dl = ImGui::GetWindowDrawList(); const float k = paper::S();
-    ImGui::InvisibleButton("##map", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle); const bool over = ImGui::IsItemHovered() && !help, held = ImGui::IsItemActive();
+    ImGui::InvisibleButton("##map", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle); const bool over = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
     if (over && io.MouseWheel != 0 && io.KeyCtrl) { if (!picked.empty()) Lift(io.MouseWheel > 0 ? .1 : -.1); }      // the wheel, as every other mod hears the keys too
     else if (over && io.MouseWheel != 0) { const double x = v.X(io.MousePos.x), z = v.Z(io.MousePos.y); zoom = std::clamp(zoom * std::pow(1.2f, io.MouseWheel), .12f, 80.f); cx += x - v.X(io.MousePos.x); cz += z - v.Z(io.MousePos.y); }
     if (held && (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 4) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0))) { cx -= io.MouseDelta.x / zoom; cz -= io.MouseDelta.y / zoom; }
@@ -294,13 +295,6 @@ static void Map(ImVec2 size) {
     { const ImVec2 o(v.b.x - 24 * k, v.a.y + 30 * k); dl->AddCircleFilled(o, 19 * k, paper::Col(paper::kPaper, .85f)); dl->AddTriangleFilled(ImVec2(o.x, o.y - 16 * k), ImVec2(o.x + 6 * k, o.y - 2 * k), ImVec2(o.x - 6 * k, o.y - 2 * k), paper::kInk); paper::Font f(paper::fBlack, 14); const ImVec2 z = ImGui::CalcTextSize("N"); dl->AddText(ImVec2(o.x - z.x / 2, o.y - 1 * k), paper::kInk, "N"); }
     if (pieces.All().empty() && tool == SELECT) { paper::Font f(paper::fBold, 18); const char* s = "Pick something on the left, then click on the map"; const ImVec2 z = ImGui::CalcTextSize(s), o((v.a.x + v.b.x - z.x) / 2, v.a.y + 24 * k); dl->AddRectFilled(ImVec2(o.x - 12 * k, o.y - 6 * k), ImVec2(o.x + z.x + 12 * k, o.y + z.y + 6 * k), paper::kPaper); dl->AddText(o, paper::kInk, s); }
     if (*tip && over) { paper::Font f(paper::fLabel, 16); const ImVec2 s = ImGui::CalcTextSize(tip), p(std::clamp(io.MousePos.x + 16, v.a.x + 8, std::max(v.a.x + 8, v.b.x - s.x - 8)), std::min(io.MousePos.y + 16, v.b.y - s.y - 8)); dl->AddRectFilled(ImVec2(p.x - 6, p.y - 3), ImVec2(p.x + s.x + 6, p.y + s.y + 3), paper::kPaper); paper::Frame(dl, ImVec2(p.x - 6, p.y - 3), ImVec2(p.x + s.x + 6, p.y + s.y + 3), 1, paper::kInk); dl->AddText(p, paper::kInk, tip); }
-    if (help) {
-        char o[32] = "", h[32] = ""; host::ml->KeyName(host::MOD, "open", o, sizeof o); host::ml->KeyName(host::MOD, "holograms", h, sizeof h);
-        const char* const L[][2] = { { "Left click", "Place, or select" }, { "Left drag", "A row or a bigger area. On a selected piece: move it" }, { "Shift + click", "Add to what is selected" }, { "Double click", "Select a whole road, pipe or wire" }, { "Right click", "Finish a road, pipe or wire. Again: back to selecting" }, { "Right drag", "Move the map" }, { "Wheel", "Zoom" }, { "R, Shift + R", "Turn it, or turn it back" }, { "Ctrl + wheel", "Raise or lower what is selected, 10 cm at a time" }, { "Backspace", "Take back the last point of a road or pipe" }, { "Delete", "Delete what is selected" }, { "Ctrl + C", "Copy what is selected and place it again" }, { "Ctrl + A", "Select everything" }, { "Ctrl + Z, Ctrl + Y", "Undo, redo" }, { "Escape", "Put away what you are placing. Again: close the board" }, { o, "Open or close this board" }, { h, "Holograms on or off" } };
-        const float w = std::min(560 * k, size.x - 40), row = 25 * k, tall = row * IM_ARRAYSIZE(L) + 28 * k; const ImVec2 a((v.a.x + v.b.x - w) / 2, std::max(v.a.y + 6, (v.a.y + v.b.y - tall) / 2)); dl->AddRectFilled(a, ImVec2(a.x + w, a.y + tall), paper::kPaper); paper::Frame(dl, a, ImVec2(a.x + w, a.y + tall), 2, paper::kInk);
-        for (int i = 0; i < IM_ARRAYSIZE(L); i++) { const float y = a.y + 14 * k + i * row; { paper::Font f(paper::fBold, 16); dl->AddText(ImVec2(a.x + 16 * k, y), paper::kInk, *L[i][0] ? L[i][0] : "not set"); } paper::Font f(paper::fLabel, 16); dl->AddText(ImVec2(a.x + 170 * k, y), paper::kInk, L[i][1]); }
-        if (ImGui::IsItemClicked()) help = false;
-    }
     dl->PopClipRect(); paper::Frame(dl, v.a, v.b, 2, paper::kInk);
 }
 
@@ -382,26 +376,29 @@ static void Lists() {
     ImGui::PopItemWidth();
 }
 void Window(uintptr_t site) {
-    MLImGui g; frames++; if (!open_ || !host::ml->ImGui(&g)) return;
-    if (host::map.empty() || site != host::site) { Show(false); return; }
-    paper::Begin(g); ImGui::SetNextFrameWantCaptureKeyboard(true);      // or Backspace would respawn the player, and a Q in a name call the bike
-    static bool words = false; if (!words) { words = true; ImTextInitClassifiers(); }      // the game made the context, so our copy of the library never filled its table of word breaks
-    const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize, size(std::min(1360 * k, all.x - 40 * k), std::min(860 * k, all.y - 80 * k)); bool close = false;
-    ImGui::SetNextWindowSize(size, ImGuiCond_Always); if (fresh) { ImGui::SetNextWindowPos(ImVec2(all.x * .5f, all.y * .5f + 10 * k), ImGuiCond_Always, ImVec2(.5f, .5f)); ImGui::SetNextWindowFocus(); }
+    MLImGui g; frames++; const bool here = !host::map.empty() && site == host::site; if (open_ && !here) { Show(false); return; }
+    if ((!open_ && !(here && controls::On(false))) || !host::ml->ImGui(&g)) return;
+    paper::Begin(g); static bool words = false; if (!words) { words = true; ImTextInitClassifiers(); }      // the game made the context, so our copy of the library never filled its table of word breaks
+    const float k = paper::S(); const ImVec2 all = ImGui::GetIO().DisplaySize; if (!open_) { controls::Draw(false, controls::GAP * k, all.y * .5f); return; }
+    ImGui::SetNextFrameWantCaptureKeyboard(true);                  // or Backspace would respawn the player, and a Q in a name call the bike
+    const bool list = controls::On(true); const float room = list ? (controls::WIDE + 2 * controls::GAP) * k : 0;      // for the controls, on the left. On a narrow screen the board makes way for them
+    const ImVec2 size(std::min(1360 * k, all.x - std::max(40 * k, room + 20 * k)), std::min(860 * k, all.y - 80 * k)), at(std::max((all.x - size.x) / 2, room), (all.y - size.y) / 2 + 10 * k); bool close = false;
+    if (list) controls::Draw(true, at.x - (controls::WIDE + controls::GAP) * k, at.y);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always); ImGui::SetNextWindowPos(at, ImGuiCond_Always); if (fresh) ImGui::SetNextWindowFocus();
     if (ImGui::Begin("##planner", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         Work(); paper::Sheet(); close = paper::Title("PLANNER", "Close"); const float side = 224 * k, gap = 10 * k, h = ImGui::GetContentRegionAvail().y - 4 * k, mid = ImGui::GetContentRegionAvail().x - 2 * (side + gap), bar = 34 * k;
         ImGui::BeginChild("##things", ImVec2(side, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); Things(h); ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##middle", ImVec2(mid, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); {
-            const char* const L[] = { "Select", "Measure", "Undo", "Redo", "Find me", host::holograms ? "Holograms on" : "Holograms off", "Keys" }; const bool S[] = { tool == SELECT, tool == MEASURE, false, false, false, host::holograms, help };
+            const char* const L[] = { "Select", "Measure", "Undo", "Redo", "Find me", host::holograms ? "Holograms on" : "Holograms off", "Controls" }; const bool S[] = { tool == SELECT, tool == MEASURE, false, false, false, host::holograms, controls::On(true) };
             switch (paper::ButtonRow(L, -1, 10, paper::kCaps * .88f, S)) {
             case 0: Take(SELECT); break; case 1: Take(MEASURE); break; case 2: history.Undo(pieces); std::erase_if(picked, [](uint32_t id) { return !pieces.Get(id); }); from = 0; break; case 3: history.Redo(pieces); break;
-            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: help = !help; break; default: break; }
+            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: controls::Toggle(true); break; default: break; }
             ImGui::SetCursorPosY(bar); Map(ImVec2(mid, h - bar));
         } ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##lists", ImVec2(side, h)); Lists(); ImGui::EndChild();
     }
     ImGui::End(); fresh = false;
-    if (escaped.exchange(false)) { if (ImGui::GetIO().WantTextInput) ImGui::ClearActiveID(); else if (help) help = false; else if (tool != SELECT) { Take(SELECT); print = ""; } else close = true; }
+    if (escaped.exchange(false)) { if (ImGui::GetIO().WantTextInput) ImGui::ClearActiveID(); else if (tool != SELECT) { Take(SELECT); print = ""; } else close = true; }
     if (close) Show(false);
 }
 }

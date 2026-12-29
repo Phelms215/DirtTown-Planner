@@ -14,3 +14,8 @@ help = "Opens and closes the drawing board."
 name = "holograms"
 default = "Shift+F6"
 help = "Shows or hides what is planned in the world."
+
+[[setting]]
+name = "controls"
+default = "F1"
+help = "Shows or hides the list of controls, on the board and in the world."

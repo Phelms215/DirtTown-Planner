@@ -27,7 +27,10 @@ Pick something on the left, then click on the map.
 
 **Change it.** Click a piece to select it, drag to move it, `R` to turn it, `Delete` to take it away. Shift adds to what is selected, a drag
 over the map selects all in it, and a double click takes a whole road, pipe or wire. Ctrl + wheel raises or lowers it. `Ctrl + Z` takes back
-anything. A road or pipe that is moved, or comes out of a blueprint, is laid again to fit the ground there. The Keys button shows all the keys.
+anything. A road or pipe that is moved, or comes out of a blueprint, is laid again to fit the ground there. 
+
+**Controls.** F1 shows or hides the list of controls: all of them beside the board, and a small card with the main keys out in the world. Each stays
+the way you leave it.
 
 **Holograms.** What is planned stands in the world in its colour: things at their full size, wires with their sag, roads as two edges with
 stakes as high as the fill, pipes as a dashed line over the ground with the pipe itself below. Shift + F6 switches them on or off.

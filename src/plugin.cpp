@@ -1,5 +1,6 @@
 // Planner: plan roads, poles, pipes and substations on a map, and see them in the world before you build them.
 #include "board.h"
+#include "controls.h"
 #include "game/game.h"
 #include "host.h"
 #include "world.h"
@@ -18,6 +19,7 @@ static void Tick(uintptr_t site) {
     double at[3]; if (ml->PlayerPos(site, at)) memcpy(host::me, at, sizeof at);
     host::Tick(site);
     const bool open = ml->KeyPressed(MOD, "open"), see = ml->KeyPressed(MOD, "holograms");      // F6 is heard with Shift held as well, so Shift + F6 would be both
+    if (ml->KeyPressed(MOD, "controls")) controls::Toggle(board::IsOpen());
     if (open && !see) board::Show(!board::IsOpen());
     if (see) { host::holograms = !host::holograms; host::ViewChanged(); ml->Toast(host::holograms ? "Holograms on" : "Holograms off"); }
 }
