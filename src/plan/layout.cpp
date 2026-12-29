@@ -1,0 +1,153 @@
+#include "layout.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace plan {
+static constexpr double PI = 3.14159265358979;
+const char* const POINT = "plan.point";
+
+// ---- things
+static double OnGrid(double size, double v) { return std::lround(size * 4) % 2 == 0 ? std::round(v * 4) / 4 : (std::floor(v * 4) + 0.5) / 4; }      // an edge always lies on a quarter metre
+static bool Across(float yaw) { return std::lround(yaw / (PI / 2)) % 2 != 0; }
+static float Quarter(double yaw) { return (float)(std::round(yaw / (PI / 2)) * (PI / 2)); }
+bool Covers(const Thing& t, const Piece& p, double x, double z, double more) {
+    const double dx = x - p.at[0], dz = z - p.at[2], s = std::sin(p.yaw), c = std::cos(p.yaw);
+    return std::fabs(dx * c - dz * s) <= t.w / 2 + more && std::fabs(dx * s + dz * c) <= t.l / 2 + more;
+}
+Spot Snap(const Thing& t, double x, double z, float yaw, const Pieces& all, double near_) {
+    if (!t.free) { yaw = Quarter(yaw); x = OnGrid(Across(yaw) ? t.l : t.w, x); z = OnGrid(Across(yaw) ? t.w : t.l, z); }
+    Spot s{ x, z, yaw }; if (t.step > 0) return s;
+    for (const auto& [id, p] : all.All()) if (p.type == t.type) for (int side = 0; side < 4; side++) {
+        const double a = p.yaw + side * PI / 2, d = side % 2 ? t.w : t.l, px = p.at[0] + std::sin(a) * d, pz = p.at[2] + std::cos(a) * d;
+        if (const double off = std::hypot(px - x, pz - z); off < near_) { near_ = off; s = { px, pz, p.yaw }; }
+    }
+    return s;
+}
+std::vector<Spot> Row(const Thing& t, Dot from, Dot to, float yaw, const Pieces& all, double near_) {
+    const double away = std::hypot(to.x - from.x, to.z - from.z), step = t.step > 0 ? t.step : t.l;
+    if (away < step * .6) return { Snap(t, from.x, from.z, yaw, all, near_) };
+    double way = std::atan2(to.x - from.x, to.z - from.z); if (!t.free) way = Quarter(way);
+    const Spot first = Snap(t, from.x, from.z, (float)way, all, near_); std::vector<Spot> out;
+    // spread ones never stand further apart than their step, and the last is where the player let go
+    const int n = std::min(t.step > 0 ? (int)std::ceil(away / step - 1e-6) + 1 : (int)std::round(away / step) + 1, 400); const double each = t.step > 0 ? away / (n - 1) : step;
+    for (int i = 0; i < n; i++) out.push_back({ first.x + std::sin(way) * each * i, first.z + std::cos(way) * each * i, (float)way });
+    return out;
+}
+std::vector<Spot> Fill(const Thing& t, Dot from, Dot to, const Pieces& all, double near_) {
+    const Spot first = Snap(t, from.x, from.z, 0, all, near_); std::vector<Spot> out;
+    const int nx = std::min((int)std::round(std::fabs(to.x - from.x) / t.w) + 1, 40), nz = std::min((int)std::round(std::fabs(to.z - from.z) / t.l) + 1, 40); const double sx = to.x < from.x ? -t.w : t.w, sz = to.z < from.z ? -t.l : t.l, s = std::sin(first.yaw), c = std::cos(first.yaw);
+    for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { const double a = i * sx, b = j * sz; out.push_back({ first.x + a * c + b * s, first.z - a * s + b * c, first.yaw }); }
+    return out;
+}
+double Height(const Thing& t, const Spot& s, const Ground& g) {
+    double high = -1e9; const double c = std::cos(s.yaw), n = std::sin(s.yaw);
+    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const double a = i * t.w / 2, b = j * t.l / 2, y = g(s.x + a * c + b * n, s.z - a * n + b * c); if (std::isfinite(y)) high = std::max(high, y); }
+    return high > -1e8 ? high : 0;
+}
+
+// ---- roads and pipes
+static uint32_t PointAt(const Pieces& all, const std::string& layer, Dot d, double within) {
+    uint32_t id = 0; for (const auto& [i, p] : all.All()) if (p.type == POINT && p.layer == layer) if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < within) { within = a; id = i; }
+    return id;
+}
+static double Gap(const Course& c, size_t i) { return std::max(.05, std::hypot(c.p[i + 1].x - c.p[i].x, c.p[i + 1].z - c.p[i].z)); }
+static void Measure(Course& c, double wide) {
+    c.length = c.cut = c.fill = c.most = c.steepest = 0;
+    for (size_t i = 0; i + 1 < c.p.size(); i++) {
+        const Along &u = c.p[i], &v = c.p[i + 1]; const double m = Gap(c, i), d = ((u.y - u.ground) + (v.y - v.ground)) / 2;
+        c.length += m; (d > 0 ? c.fill : c.cut) += std::fabs(d) * wide * m; c.steepest = std::max(c.steepest, std::fabs(v.y - u.y) / m);
+    }
+    for (const Along& w : c.p) if (std::fabs(w.y - w.ground) > std::fabs(c.most)) c.most = w.y - w.ground;
+}
+Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g) {
+    Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .5) q.push_back(d);
+    if (q.size() < 2) return c;
+    c.first = PointAt(all, t.layer, q.front(), t.w / 2); c.last = PointAt(all, t.layer, q.back(), t.w / 2); if (c.first == c.last) c.last = 0;
+    const auto& pieces = all.All(); if (c.first) { const Piece& p = pieces.at(c.first); q.front() = { p.at[0], p.at[2] }; } if (c.last) { const Piece& p = pieces.at(c.last); q.back() = { p.at[0], p.at[2] }; }
+    auto P = [&](int i) -> Dot { const int n = (int)q.size(); if (i < 0) return { 2 * q[0].x - q[1].x, 2 * q[0].z - q[1].z }; if (i >= n) return { 2 * q[(size_t)n - 1].x - q[(size_t)n - 2].x, 2 * q[(size_t)n - 1].z - q[(size_t)n - 2].z }; return q[(size_t)i]; };
+    for (int i = 0; i + 1 < (int)q.size(); i++) {
+        const Dot a = P(i - 1), b = P(i), d = P(i + 1), e = P(i + 2); const double m = std::hypot(d.x - b.x, d.z - b.z); const int n = std::clamp((int)std::ceil(m / 5), 1, 200);
+        const double in = m / std::max(1.0, std::hypot(d.x - a.x, d.z - a.z)), out = m / std::max(1.0, std::hypot(e.x - b.x, e.z - b.z));      // near points among far ones make no loops
+        for (int j = i ? 1 : 0; j <= n; j++) {
+            const double s = (double)j / n, s2 = s * s, s3 = s2 * s, h0 = 2 * s3 - 3 * s2 + 1, h1 = s3 - 2 * s2 + s, h2 = -2 * s3 + 3 * s2, h3 = s3 - s2;
+            Along w{ h0 * b.x + h1 * (d.x - a.x) * in + h2 * d.x + h3 * (e.x - b.x) * out, h0 * b.z + h1 * (d.z - a.z) * in + h2 * d.z + h3 * (e.z - b.z) * out, 0, 0 };
+            w.ground = w.y = g(w.x, w.z); if (std::isfinite(w.ground)) c.p.push_back(w); else c.off = true;
+        }
+    }
+    const size_t n = c.p.size(); if (n < 2) { Course none; none.off = c.off; return none; }
+    if (c.first) c.p.front().y = pieces.at(c.first).at[1]; if (c.last) c.p.back().y = pieces.at(c.last).at[1];
+    auto fixed = [&](size_t i) { return (i == 0 && c.first) || (i == n - 1 && c.last); };
+    for (int go = 0; go < 6; go++) { std::vector<double> y; for (const Along& w : c.p) y.push_back(w.y); for (size_t i = 1; i + 1 < n; i++) c.p[i].y = y[i - 1] * .25 + y[i] * .5 + y[i + 1] * .25; }
+    const double most = t.grade > 0 ? t.grade * .98 : 1;
+    for (int go = 0; go < 2000; go++) {                            // what is too steep is evened out between its two ends
+        double worst = 0;
+        for (size_t i = 0; i + 1 < n; i++) {
+            Along &u = c.p[i], &v = c.p[i + 1]; const double d = v.y - u.y, over = std::fabs(d) - most * Gap(c, i); if (over <= 1e-4) continue;
+            worst = std::max(worst, over); const double by = d > 0 ? over : -over; const bool fu = fixed(i), fv = fixed(i + 1); if (!fu) u.y += fv ? by : by / 2; if (!fv) v.y -= fu ? by : by / 2;
+        }
+        if (worst < 1e-3) break;
+    }
+    Measure(c, t.w); return c;
+}
+Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join) {
+    Course c; std::vector<Dot> q; for (const Dot& d : points) if (q.empty() || std::hypot(d.x - q.back().x, d.z - q.back().z) >= .25) q.push_back(d);
+    if (q.size() < 2) return c;
+    // it may start and end at any thing or point that stands there: a hydrant, a house, another pipe's bend
+    auto End = [&](Dot d) { uint32_t id = 0; double best = join; for (const auto& [i, p] : all.All()) if (p.ends.empty()) { if (p.type == POINT && p.layer != t.layer) continue; if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < best) { best = a; id = i; } } return id; };
+    c.first = End(q.front()); c.last = End(q.back()); if (c.first == c.last) c.last = 0; const auto& pieces = all.All();
+    if (c.first) { const Piece& p = pieces.at(c.first); q.front() = { p.at[0], p.at[2] }; } if (c.last) { const Piece& p = pieces.at(c.last); q.back() = { p.at[0], p.at[2] }; }
+    for (const Dot& d : q) { const double y = g(d.x, d.z); if (!std::isfinite(y)) { c.off = true; continue; } c.p.push_back({ d.x, d.z, y, y - t.depth }); }
+    if (c.p.size() < 2) { Course none; none.off = c.off; return none; }
+    if (t.fall > 0) for (size_t i = 1; i < c.p.size(); i++) c.p[i].y = std::min(c.p[i].y, c.p[i - 1].y - t.fall * Gap(c, i - 1));      // a drain only ever goes down
+    Measure(c, std::max(.4, t.w + .3)); return c;
+}
+
+// ---- what is wrong
+static std::string Short(const std::string& title) { return title.substr(0, title.find(',')); }
+std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g) {
+    std::vector<Warning> out; char s[200]; const auto& pieces = all.All();
+    auto say = [&](double x, double z) { for (const Warning& w : out) if (w.text == s && std::hypot(w.x - x, w.z - z) < 12) return; if (out.size() < 60) out.push_back({ s, x, z }); };      // once for each place
+    struct Seg { const Piece* p; const Thing* t; const Piece *a, *b; }; std::vector<Seg> segs; std::vector<std::pair<const Piece*, const Thing*>> things;
+    for (const auto& [id, p] : pieces) if (const Thing* t = c.Find(p.type)) {
+        if (p.ends.size() == 2) { const auto a = pieces.find(p.ends[0]), b = pieces.find(p.ends[1]); if (a != pieces.end() && b != pieces.end()) segs.push_back({ &p, t, &a->second, &b->second }); }
+        else things.push_back({ &p, t });
+    }
+    auto open = [](const Piece* p) { return p->state == State::planned; };
+    for (const Seg& e : segs) if (open(e.p)) {
+        const double m = std::max(.1, std::hypot(e.b->at[0] - e.a->at[0], e.b->at[2] - e.a->at[2])), x = (e.a->at[0] + e.b->at[0]) / 2, z = (e.a->at[2] + e.b->at[2]) / 2, y = g(x, z);
+        if (e.t->reach > 0 && m > e.t->reach + .05) { snprintf(s, sizeof s, "%s is %.0f m long. The most is %.0f m", Short(e.t->title).c_str(), m, e.t->reach); say(x, z); }
+        if (e.t->shape == Shape::road) {
+            if (const double up = std::fabs(e.b->at[1] - e.a->at[1]) / m; e.t->grade > 0 && up > e.t->grade + .005) { snprintf(s, sizeof s, "Road is too steep: %.0f%%. The most is %.0f%%", up * 100, e.t->grade * 100); say(x, z); }
+            if (const double d = (e.a->at[1] + e.b->at[1]) / 2 - y; std::fabs(d) > 1.5) { snprintf(s, sizeof s, d > 0 ? "Road needs %.1f m of fill here" : "Road needs a %.1f m deep cut here", std::fabs(d)); say(x, z); }
+        }
+    }
+    // buried things: how deep they really are at both ends, by their own heights
+    auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? (e.a->type == POINT ? e.a->at[1] : e.a->at[1] - e.t->depth) * (1 - q) + (e.b->type == POINT ? e.b->at[1] : e.b->at[1] - e.t->depth) * q : 0; };
+    for (size_t i = 0; i < segs.size(); i++) for (size_t j = i + 1; j < segs.size(); j++) {
+        const Seg &e = segs[i], &o = segs[j]; if (!open(e.p) && !open(o.p)) continue;
+        const bool re = e.t->shape == Shape::road, ro = o.t->shape == Shape::road, be = e.t->depth > 0, bo = o.t->depth > 0; if (re != ro || be != bo) continue;      // a wire may cross a road, and a pipe may pass under one
+        if (e.a == o.a || e.a == o.b || e.b == o.a || e.b == o.b) continue;
+        const double ux = e.b->at[0] - e.a->at[0], uz = e.b->at[2] - e.a->at[2], vx = o.b->at[0] - o.a->at[0], vz = o.b->at[2] - o.a->at[2], wx = o.a->at[0] - e.a->at[0], wz = o.a->at[2] - e.a->at[2], det = ux * vz - uz * vx; if (std::fabs(det) < 1e-9) continue;
+        const double q = (wx * vz - wz * vx) / det, r = (wx * uz - wz * ux) / det; if (q < -1e-6 || q > 1 + 1e-6 || r < -1e-6 || r > 1 + 1e-6) continue;
+        if (re) snprintf(s, sizeof s, "Two roads cross with no junction");
+        else if (be) { const double apart = std::fabs(Under(e, q) - Under(o, r)), need = (e.t->w + o.t->w) / 2 + .15; if (apart >= need) continue; snprintf(s, sizeof s, "%s hits %s. Put one deeper", Short(e.t->title).c_str(), Short(o.t->title).c_str()); }
+        else if (std::fabs(e.t->high - o.t->high) > 1.5) continue;      // fiber passes well under the power
+        else snprintf(s, sizeof s, e.t->type == o.t->type ? "%s crosses another one" : "%s crosses %s", Short(e.t->title).c_str(), Short(o.t->title).c_str());
+        say(e.a->at[0] + ux * q, e.a->at[2] + uz * q);
+    }
+    for (const auto& [p, t] : things) {
+        for (const Seg& e : segs) if (e.t->shape == Shape::road && t->layer != e.t->layer && t->h > .12 && (open(p) || open(e.p))) {      // a manhole cover may lie in a road
+            const double ux = e.b->at[0] - e.a->at[0], uz = e.b->at[2] - e.a->at[2], q = std::clamp(((p->at[0] - e.a->at[0]) * ux + (p->at[2] - e.a->at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.);
+            if (std::hypot(p->at[0] - e.a->at[0] - ux * q, p->at[2] - e.a->at[2] - uz * q) < e.t->w / 2 - .1) { snprintf(s, sizeof s, "%s is in the road", Short(t->title).c_str()); say(p->at[0], p->at[2]); }
+        }
+        if (!open(p) || t->h <= .3) continue;                      // things stand on pads and gravel: that is what they are for
+        for (const auto& [o, ot] : things) if (o != p && ot->h > .3 && (!open(o) || o->id > p->id) && std::hypot(o->at[0] - p->at[0], o->at[2] - p->at[2]) < (std::hypot(t->w, t->l) + std::hypot(ot->w, ot->l)) / 2) {
+            const double n = std::sin(p->yaw), k = std::cos(p->yaw); bool hit = Covers(*ot, *o, p->at[0], p->at[2], -.1) || Covers(*t, *p, o->at[0], o->at[2], -.1);
+            for (int e = 0; e < 4 && !hit; e++) { const double a = (e % 2 ? 1 : -1) * std::max(0., t->w / 2 - .1), b = (e / 2 ? 1 : -1) * std::max(0., t->l / 2 - .1); hit = Covers(*ot, *o, p->at[0] + a * k + b * n, p->at[2] - a * n + b * k, -.1); }
+            if (hit) { snprintf(s, sizeof s, "%s and %s are in the same spot", Short(t->title).c_str(), Short(ot->title).c_str()); say(p->at[0], p->at[2]); }
+        }
+    }
+    return out;
+}
+}

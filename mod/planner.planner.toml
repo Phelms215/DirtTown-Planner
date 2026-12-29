@@ -1,0 +1,478 @@
+# Everything Planner can plan without any other mod. Another mod adds to this list with a file just like it: docs/sdk.md.
+# A kind with the same type as one here replaces it. Sizes are metres: [wide, long, high]. Prices are rough, for the estimate only.
+
+# ---------------------------------------------------------------- layers, in the order the list shows them
+[[layer]]
+id = "roads"
+title = "Roads"
+color = "#46464c"
+[[layer]]
+id = "power"
+title = "Power"
+color = "#c8321e"
+[[layer]]
+id = "data"
+title = "Phone and data"
+color = "#e07818"
+[[layer]]
+id = "water"
+title = "Water"
+color = "#2864dc"
+[[layer]]
+id = "gas"
+title = "Gas"
+color = "#d8a800"
+[[layer]]
+id = "sewer"
+title = "Sewer and drains"
+color = "#2f8a3c"
+[[layer]]
+id = "concrete"
+title = "Concrete"
+color = "#787878"
+[[layer]]
+id = "buildings"
+title = "Buildings"
+color = "#7a4a28"
+[[layer]]
+id = "site"
+title = "Site"
+color = "#8a3c96"
+
+# ---------------------------------------------------------------- roads
+[[kind]]
+type = "road.asphalt.6"
+title = "Two-lane road, 6 m"
+about = "Paved road wide enough for two trucks to pass."
+layer = "roads"
+shape = "road"
+size = [6, 0, 0.06]
+grade = 0.10
+needs = ["asphalt_m3 0.36 m", "gravel_m3 1.2 m"]
+[[kind]]
+type = "road.asphalt.3"
+title = "One-lane road, 3 m"
+about = "Paved driveway or service road."
+layer = "roads"
+shape = "road"
+size = [3, 0, 0.06]
+grade = 0.12
+needs = ["asphalt_m3 0.18 m", "gravel_m3 0.6 m"]
+[[kind]]
+type = "road.gravel.5"
+title = "Gravel road, 5 m"
+about = "Haul road or site access. Cheap, and handles a steeper hill."
+layer = "roads"
+shape = "road"
+size = [5, 0, 0.15]
+grade = 0.12
+needs = ["gravel_m3 0.75 m"]
+
+# ---------------------------------------------------------------- power, overhead
+[[kind]]
+type = "power.pole"
+title = "Wood pole, 12 m"
+about = "Standard street pole. Carries power, and phone or data lower down."
+layer = "power"
+size = [2.5, 0.4, 12]
+free = true
+step = 45
+link = "power.line"
+needs = ["wood_pole 1", "insulator 3"]
+[[kind]]
+type = "power.line"
+title = "Power line"
+about = "Three wires between two poles. Poles can be up to 75 m apart."
+layer = "power"
+shape = "line"
+size = [0.05, 0, 0]
+reach = 75
+ends = "power.pole"
+high = 11.8
+needs = ["power_wire_m 3 m"]
+[[kind]]
+type = "tower.delta"
+title = "Steel pole, 20 m"
+about = "Tall single steel pole for high voltage, one arm up high and two lower."
+layer = "power"
+size = [6, 1.2, 20]
+free = true
+step = 110
+link = "tower.line"
+needs = ["steel_pole 1", "hv_insulator 3", "concrete_m3 6"]
+[[kind]]
+type = "tower.lattice"
+title = "Lattice tower, 20 m"
+about = "Wide steel tower for high voltage lines across open ground."
+layer = "power"
+size = [14, 4, 20]
+free = true
+step = 140
+link = "tower.line"
+needs = ["lattice_tower 1", "hv_insulator 3", "concrete_m3 10"]
+[[kind]]
+type = "tower.line"
+title = "High voltage line"
+about = "Heavy wires between two tall structures, up to 180 m apart."
+layer = "power"
+shape = "line"
+size = [0.08, 0, 0]
+reach = 180
+ends = "tower."
+high = 17
+needs = ["hv_wire_m 3 m"]
+[[kind]]
+type = "power.cable"
+title = "Buried power cable"
+about = "Cable in a trench, 60 cm down."
+layer = "power"
+shape = "line"
+size = [0.08, 0, 0]
+depth = 0.6
+needs = ["power_cable_m 1 m", "trench_m 1 m"]
+
+# ---------------------------------------------------------------- power, substation and street
+[[kind]]
+type = "power.transformer.pad"
+title = "Pad transformer"
+about = "Green box on a slab. Steps street power down for houses."
+layer = "power"
+size = [1.6, 1.6, 1.5]
+free = true
+needs = ["pad_transformer 1", "concrete_m3 0.5"]
+[[kind]]
+type = "power.generator"
+title = "Generator"
+about = "Power for a place the line does not reach yet."
+layer = "power"
+size = [1.4, 3, 1.8]
+free = true
+needs = ["generator 1"]
+[[kind]]
+type = "station.transformer"
+title = "Substation transformer"
+about = "The big one. Turns high voltage into street voltage."
+layer = "power"
+size = [3, 4, 4.5]
+free = true
+needs = ["station_transformer 1", "concrete_m3 8"]
+[[kind]]
+type = "station.breaker"
+title = "Substation breaker"
+about = "Cuts the power when something goes wrong on the line."
+layer = "power"
+size = [2.4, 1.6, 4]
+free = true
+needs = ["station_breaker 1", "concrete_m3 2"]
+[[kind]]
+type = "station.disconnect"
+title = "Disconnect switch"
+about = "Opens the line where you can see it, so it is safe to work on."
+layer = "power"
+size = [4, 1.2, 4.5]
+free = true
+needs = ["station_disconnect 1", "concrete_m3 2"]
+[[kind]]
+type = "station.deadend"
+title = "Dead-end frame"
+about = "Steel frame where the high voltage line comes into the substation."
+layer = "power"
+size = [10, 1, 12]
+free = true
+needs = ["deadend_frame 1", "concrete_m3 6"]
+[[kind]]
+type = "station.control"
+title = "Control house"
+about = "Small building for the substation's controls."
+layer = "power"
+size = [4, 6, 3.2]
+free = true
+needs = ["control_house 1", "concrete_m3 5"]
+
+# ---------------------------------------------------------------- phone and data
+[[kind]]
+type = "data.line"
+title = "Fiber on poles"
+about = "Fiber hung on the same poles as the power, lower down."
+layer = "data"
+shape = "line"
+size = [0.04, 0, 0]
+reach = 75
+ends = "power.pole"
+high = 7.2
+needs = ["fiber_m 1 m"]
+[[kind]]
+type = "data.conduit"
+title = "Buried fiber"
+about = "Fiber in conduit, 45 cm down."
+layer = "data"
+shape = "line"
+size = [0.06, 0, 0]
+depth = 0.45
+needs = ["fiber_conduit_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "data.cabinet"
+title = "Street cabinet"
+about = "Where the fiber for a street splits off to each house."
+layer = "data"
+size = [1.2, 0.6, 1.5]
+free = true
+needs = ["street_cabinet 1"]
+
+# ---------------------------------------------------------------- water
+[[kind]]
+type = "water.main"
+title = "Water main"
+about = "Main pipe under a street, 1.2 m down so it does not freeze."
+layer = "water"
+shape = "line"
+size = [0.2, 0, 0]
+depth = 1.2
+needs = ["water_main_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "water.service"
+title = "Water pipe to a house"
+about = "Small pipe from the main to a building."
+layer = "water"
+shape = "line"
+size = [0.05, 0, 0]
+depth = 1.0
+needs = ["water_pipe_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "water.hydrant"
+title = "Fire hydrant"
+about = "Goes on a water main, about every 120 m along a street."
+layer = "water"
+size = [0.5, 0.5, 0.9]
+free = true
+step = 120
+needs = ["hydrant 1"]
+[[kind]]
+type = "water.pump"
+title = "Well pump"
+about = "Pulls water up from a well. Needs power."
+layer = "water"
+size = [1.6, 1.6, 1.4]
+free = true
+needs = ["well_pump 1", "concrete_m3 0.5"]
+[[kind]]
+type = "water.tower"
+title = "Water tower"
+about = "Stores water up high, so there is pressure when the pump is off."
+layer = "water"
+size = [6, 6, 14]
+free = true
+needs = ["water_tower 1", "concrete_m3 12"]
+
+# ---------------------------------------------------------------- gas
+[[kind]]
+type = "gas.main"
+title = "Gas main"
+about = "Main pipe under a street, 90 cm down."
+layer = "gas"
+shape = "line"
+size = [0.15, 0, 0]
+depth = 0.9
+needs = ["gas_main_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "gas.service"
+title = "Gas pipe to a house"
+about = "Small pipe from the main to a building."
+layer = "gas"
+shape = "line"
+size = [0.04, 0, 0]
+depth = 0.6
+needs = ["gas_pipe_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "gas.regulator"
+title = "Gas regulator station"
+about = "Brings the pressure down before the gas goes to the street."
+layer = "gas"
+size = [2, 3, 1.8]
+free = true
+needs = ["gas_regulator 1", "concrete_m3 1"]
+[[kind]]
+type = "gas.tank"
+title = "Gas tank"
+about = "Gas for a place with no main."
+layer = "gas"
+size = [1.6, 4.5, 1.8]
+free = true
+needs = ["gas_tank 1", "concrete_m3 1"]
+
+# ---------------------------------------------------------------- sewer and drains
+[[kind]]
+type = "sewer.main"
+title = "Sewer main"
+about = "Runs downhill by itself, so keep it falling all the way."
+layer = "sewer"
+shape = "line"
+size = [0.3, 0, 0]
+depth = 2.0
+fall = 0.005
+needs = ["sewer_pipe_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "sewer.storm"
+title = "Storm drain"
+about = "Takes rain off a road. Also has to run downhill."
+layer = "sewer"
+shape = "line"
+size = [0.45, 0, 0]
+depth = 1.4
+fall = 0.005
+needs = ["storm_pipe_m 1 m", "trench_m 1 m"]
+[[kind]]
+type = "sewer.manhole"
+title = "Manhole"
+about = "Way down to the sewer. Put one at every bend, and at least every 100 m."
+layer = "sewer"
+size = [1.2, 1.2, 0.1]
+free = true
+step = 90
+link = "sewer.main"
+needs = ["manhole 1"]
+[[kind]]
+type = "sewer.septic"
+title = "Septic tank"
+about = "For a house with no sewer."
+layer = "sewer"
+size = [2, 3, 0.2]
+free = true
+needs = ["septic_tank 1"]
+
+# ---------------------------------------------------------------- concrete
+[[kind]]
+type = "concrete.slab.footing"
+title = "Footing, 1 x 1 m"
+about = "Small, deep block to stand a post or frame on."
+layer = "concrete"
+size = [1, 1, 0.4]
+needs = ["concrete_m3 0.4"]
+[[kind]]
+type = "concrete.slab.pad"
+title = "Pad, 3 x 3 m"
+about = "Flat slab for a shed or a machine. Drag to make it bigger."
+layer = "concrete"
+size = [3, 3, 0.15]
+needs = ["concrete_m3 1.35"]
+[[kind]]
+type = "concrete.slab.walk"
+title = "Sidewalk, 1.5 m wide"
+about = "Drag it along a street."
+layer = "concrete"
+size = [1.5, 3, 0.1]
+needs = ["concrete_m3 0.45"]
+[[kind]]
+type = "concrete.slab.curb"
+title = "Curb"
+about = "Drag it along the edge of a road."
+layer = "concrete"
+size = [0.25, 3, 0.25]
+needs = ["concrete_m3 0.19"]
+
+# ---------------------------------------------------------------- buildings
+[[kind]]
+type = "building.house"
+title = "House lot, 8 x 6 m"
+about = "Marks where a house goes, so pipes and wires can be planned to it."
+layer = "buildings"
+size = [8, 6, 5]
+free = true
+step = 20
+[[kind]]
+type = "building.shop"
+title = "Shop, 14 x 9 m"
+about = "Marks where a shop or a workshop goes."
+layer = "buildings"
+size = [14, 9, 5.5]
+free = true
+step = 24
+[[kind]]
+type = "building.large"
+title = "Large building, 30 x 20 m"
+about = "Marks where a warehouse or a plant goes."
+layer = "buildings"
+size = [30, 20, 9]
+free = true
+
+# ---------------------------------------------------------------- site
+[[kind]]
+type = "site.fence"
+title = "Chain link fence, 3 m"
+about = "Drag it around a site. Panels join end to end."
+layer = "site"
+size = [0.1, 3, 2.2]
+free = true
+needs = ["fence_panel 1"]
+[[kind]]
+type = "site.gate"
+title = "Gate, 6 m"
+about = "Leave a gap in the fence for one, wide enough for a truck."
+layer = "site"
+size = [0.1, 6, 2.2]
+free = true
+needs = ["fence_gate 1"]
+[[kind]]
+type = "site.gravel"
+title = "Gravel pad, 3 x 3 m"
+about = "Hard ground for a substation or a yard. Drag to make it bigger."
+layer = "site"
+size = [3, 3, 0.15]
+needs = ["gravel_m3 1.35"]
+[[kind]]
+type = "site.streetlight"
+title = "Street light, 8 m"
+about = "Drag a row of them along a road."
+layer = "site"
+size = [0.5, 2, 8]
+free = true
+step = 30
+needs = ["street_light 1", "concrete_m3 0.5"]
+[[kind]]
+type = "site.marker"
+title = "Marker"
+about = "A stake to mark a spot. Give it a name on the right."
+layer = "site"
+size = [0.3, 0.3, 2]
+free = true
+
+# ---------------------------------------------------------------- what things are called and about cost, in dollars
+[items]
+asphalt_m3 = ["Asphalt, m3", 220]
+gravel_m3 = ["Gravel, m3", 35]
+concrete_m3 = ["Concrete, m3", 160]
+trench_m = ["Trench to dig, m", 0]
+wood_pole = ["Wood pole, 12 m", 450]
+steel_pole = ["Steel pole, 20 m", 9500]
+lattice_tower = ["Lattice tower, 20 m", 24000]
+insulator = ["Insulator", 14]
+hv_insulator = ["High voltage insulator string", 380]
+power_wire_m = ["Power wire, m", 5]
+hv_wire_m = ["High voltage wire, m", 14]
+power_cable_m = ["Power cable, m", 10]
+pad_transformer = ["Pad transformer", 6800]
+generator = ["Generator", 19500]
+station_transformer = ["Substation transformer", 240000]
+station_breaker = ["Substation breaker", 62000]
+station_disconnect = ["Disconnect switch", 18000]
+deadend_frame = ["Dead-end frame", 32000]
+control_house = ["Control house", 45000]
+fiber_m = ["Fiber, m", 3]
+fiber_conduit_m = ["Fiber in conduit, m", 5]
+street_cabinet = ["Street cabinet", 2600]
+water_main_m = ["Water main, m", 38]
+water_pipe_m = ["Water pipe, m", 4]
+hydrant = ["Fire hydrant", 2900]
+well_pump = ["Well pump", 7800]
+water_tower = ["Water tower", 86000]
+gas_main_m = ["Gas main, m", 30]
+gas_pipe_m = ["Gas pipe, m", 5]
+gas_regulator = ["Gas regulator station", 14000]
+gas_tank = ["Gas tank", 9600]
+sewer_pipe_m = ["Sewer pipe, m", 42]
+storm_pipe_m = ["Storm drain pipe, m", 60]
+manhole = ["Manhole", 3200]
+septic_tank = ["Septic tank", 4200]
+fence_panel = ["Fence panel, 3 m", 90]
+fence_gate = ["Gate, 6 m", 850]
+street_light = ["Street light", 2400]
