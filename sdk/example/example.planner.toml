@@ -3,11 +3,12 @@
 type = "example.barrier"
 title = "Concrete barrier, 3 m"
 about = "From the SDK example. Drag it along a road."
-layer = "site"
+section = "example"
 size = [0.6, 3, 0.8]        # wide, long, high
 free = true                 # any spot and any angle
 needs = ["barrier 1"]
 
 [items]
 barrier = ["Concrete barrier", 380]          # name, and about what one costs
-steel_pipe_m = ["Steel pipe, m", 22]         # the flag pole in example.cpp asks for it
+steel_pipe_m = ["Steel pipe, m", 22]         # the flag pole in example.cpp asks for these
+light_string_m = ["String of lights, m", 6]

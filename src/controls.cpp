@@ -28,8 +28,8 @@ void Draw(bool board, float x, float y) {
         if (board) {
             { paper::Font f(paper::fLabel, text); ImGui::PushStyleColor(ImGuiCol_Text, paper::kRed); ImGui::PushTextWrapPos(0); ImGui::TextUnformatted("Pick something in the list, then click on the map to put it there."); ImGui::PopTextWrapPos(); ImGui::PopStyleColor(); }
             paper::Sub("The map"); Row("Right drag", "Move the map"); Row("Wheel", "Zoom");
-            paper::Sub("Placing"); Row("Left click", "Put one down"); Row("Left drag", "A row, or a bigger area"); Row("R", "Turn it"); Row("Right click", "Finish a road, pipe or wire. Again: put the tool away"); Row("Backspace", "Take back the last point");
-            paper::Sub("Selecting"); Row("Left click", "Select one"); Row("Shift + click", "Add one more"); Row("Double click", "The whole road, pipe or wire"); Row("Left drag", "Select an area, or move what is selected");
+            paper::Sub("Placing"); Row("Left click", "Put one down"); Row("Left drag", "A row, or a bigger area"); Row("R", "Turn it"); Row("Right click", "Finish a road or line. Again: put the tool away"); Row("Backspace", "Take back the last point");
+            paper::Sub("Selecting"); Row("Left click", "Select one"); Row("Shift + click", "Add one more"); Row("Double click", "The whole road or line"); Row("Left drag", "Select an area, or move what is selected");
             paper::Sub("What is selected"); Row("R", "Turn it. With Shift: back"); Row("Ctrl + wheel", "Raise or lower it"); Row("Ctrl + C", "Copy it and place it again"); Row("Delete", "Delete it");
             paper::Sub("Always"); Row("Ctrl + A", "Select everything"); Row("Ctrl + Z / Y", "Undo, redo"); Row("Escape", "Put the tool away. Again: close Planner");
         }

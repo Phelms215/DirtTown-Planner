@@ -96,13 +96,12 @@ bool Pieces::Load(const std::string& text, std::string* why) {
 // ---- blueprints
 std::string Pieces::Copy(const std::vector<uint32_t>& ids, double x, double z) const {
     Data d; d.top.Set("format", 1); std::set<uint32_t> in(ids.begin(), ids.end());
-    for (uint32_t i : ids) if (const Piece* p = Get(i)) in.insert(p->ends.begin(), p->ends.end());      // a wire takes its poles along
+    for (uint32_t i : ids) if (const Piece* p = Get(i)) in.insert(p->ends.begin(), p->ends.end());      // a line takes what it joins along
     double low = 1e9; for (uint32_t i : in) if (const Piece* p = Get(i); p && p->ends.empty()) low = std::min(low, p->at[1]);
     if (low > 1e8) return "";
     for (uint32_t i : in) if (const Piece* f = Get(i)) {
         Piece p = *f; const bool line = !p.ends.empty();
         if (!line) { p.at[0] -= x; p.at[1] -= low; p.at[2] -= z; }
-        if (const std::vector<double> y = p.more.Numbers("y"); y.size() == 2) p.more.Set("y", Array{ y[0] - low, y[1] - low });      // how deep a pipe lies
         p.more.Drop(WAS); p.state = State::planned; p.plan.clear();
         plan::Write(d.Add("piece"), p);
     }
@@ -117,8 +116,7 @@ bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, f
     for (auto& [i, p] : all) {
         const double px = p.at[0], pz = p.at[2];
         if (p.ends.empty()) { p.at[0] = x + px * c + pz * s; p.at[1] += y; p.at[2] = z - px * s + pz * c; p.yaw = std::remainder(p.yaw + yaw, 6.2831853f); }
-        if (const std::vector<double> d = p.more.Numbers("y"); d.size() == 2) p.more.Set("y", Array{ d[0] + y, d[1] + y });
-        if (!rest) { p.more.Drop("over"); p.more.Drop("under"); }
+        if (!rest) { p.more.Drop("over"); }
         p.id = now[i]; p.plan = drawing; p.state = State::planned;
         for (uint32_t& e : p.ends) e = now[e];
         if (out) out->push_back(p.id);

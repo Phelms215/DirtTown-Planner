@@ -31,7 +31,10 @@ std::vector<Line> Materials(const std::string& drawing);           // of what is
 double Price(const std::string& item);
 void PriceFrom(double (*fn)(const char*));
 bool Tell(const PlanKind& k, std::string* why);
-int AskNeeds(int (*fn)(const PlanPiece*, PlanNeed*, int), const PlanPiece* p, PlanNeed* out, int most);      // another mod's code, guarded
+bool Section(const PlanSection& s, std::string* why);
+double Option(const PlanPiece& p, const char* key);                // as the player has it on this piece, or on the one being drawn
+const std::vector<plan::Warning>& Warnings();                      // Planner's own and what each section's mod found. Worked out again after a change
+void Warn(uint32_t id, const char* text);
 void Fill(const plan::Piece& p, PlanPiece* out);
 
 struct Print { std::string name, file, from; };                    // from: the mod it came with, "" for the player's own

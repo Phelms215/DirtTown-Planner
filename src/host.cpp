@@ -14,7 +14,7 @@ std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hid
 plan::Ground ground = [](double x, double z) { return (double)game::Ground(site, x, z); };
 
 static std::string folder, home, save; static unsigned ticks = 0, kept = 0, seen = 0, changed_at = 0; static fs::file_time_type written; static bool view_dirty = false;
-static std::vector<plan::Thing> told; static double (*price_from)(const char*) = nullptr;
+static std::vector<plan::Thing> told; static std::vector<plan::Layer> sections; static double (*price_from)(const char*) = nullptr;
 
 static fs::path P(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 static std::string S(const fs::path& p) { const auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
@@ -39,29 +39,81 @@ template <class F> static void EachMod(F f) {
 static void ReadKinds() {
     kinds = {}; std::vector<std::string> wrong; std::string text; size_t files = 0;
     EachMod([&](const fs::path& mod) { for (const std::string& f : plan::FilesOf(S(mod), "planner.toml")) if (plan::ReadFile(f, &text)) { files++; kinds.Read(text, S(mod.filename()), &wrong, S(mod)); } });
-    std::string why; for (const plan::Thing& t : told) if (!kinds.Tell(t, &why)) wrong.push_back(why);
+    std::string why; for (const plan::Layer& l : sections) if (!kinds.Tell(l, &why)) wrong.push_back(why);
+    for (const plan::Thing& t : told) if (!kinds.Tell(t, &why)) wrong.push_back(why);
     for (const std::string& w : wrong) ml->Log(MOD, "left out: %s", w.c_str());
     ml->Log(MOD, "%zu things to plan, from %zu files and %zu told by other mods", kinds.All().size(), files, told.size());
 }
-// Another mod's code may fail. It must not take the plan along
-int AskNeeds(int (*fn)(const PlanPiece*, PlanNeed*, int), const PlanPiece* p, PlanNeed* out, int most) { __try { return fn(p, out, most); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
-static double AskPrice(const char* item) { __try { return price_from(item); } __except (EXCEPTION_EXECUTE_HANDLER) { price_from = nullptr; return -1; } }
+// ---- asking the mod a piece belongs to. Its code may fail, and must not take the plan along: then it counts as having no answer
+template <class F> static bool Guard(F& f) { __try { f(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+static const plan::Piece* asking = nullptr;                        // the piece in question: one that is still being drawn is nowhere else
+template <class F> static bool Ask(const plan::Piece* p, const std::string& type, const char* what, F f) {
+    const plan::Piece* was = asking; asking = p; const bool ok = Guard(f); asking = was;
+    static std::set<std::string> said; if (!ok && said.insert(type + what).second) ml->Log(MOD, "%s: its mod failed in %s", type.c_str(), what); return ok;
+}
+static std::string Words(char* s, size_t n) { s[n - 1] = 0; return s; }
+static double AskPrice(const char* item) { double v = -1; auto f = [&] { v = price_from(item); }; if (!Guard(f)) price_from = nullptr; return v; }
+double Option(const PlanPiece& p, const char* key) {
+    const plan::Piece* q = asking && asking->id == p.id && asking->type == p.type ? asking : pieces.Get(p.id); const plan::Thing* t = kinds.Find(p.type); return t && key ? plan::Set(*t, q ? *q : plan::Piece{}, key) : 0;
+}
 bool Tell(const PlanKind& k, std::string* why) {
-    auto s = [](const char* t) { return std::string(t ? t : ""); }; plan::Thing t;
-    t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.layer); t.ends = s(k.ends); t.link = s(k.link); t.model = s(k.model); t.from = "code";
+    auto s = [](const char* t) { return std::string(t ? t : ""); }; plan::Thing t; using plan::Piece; using plan::Point;
+    t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.section); t.link = s(k.link); t.model = s(k.model); t.from = "code"; const std::string type = t.type;
     if (k.shape < PLAN_THING || k.shape > PLAN_ROAD) { *why = t.type + ": there is no such shape"; return false; }
-    t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0;
-    t.w = k.w; t.l = k.l; t.h = k.h; t.reach = k.reach; t.depth = k.depth; t.high = k.high; t.grade = k.grade; t.fall = k.fall; t.step = k.step; t.wires = std::clamp(k.wires, 1, 12); t.apart = k.apart; t.hang = k.hang;
-    if (k.needs) t.asks = [fn = k.needs, type = t.type](const plan::Piece& p) {
-        PlanPiece q; Fill(p, &q); PlanNeed n[32] = {}; const int c = AskNeeds(fn, &q, n, 32); std::vector<plan::Need> v;
-        for (int i = 0; i < std::min(c, 32); i++) { n[i].item[sizeof n[i].item - 1] = 0; if (std::isfinite(n[i].amount) && n[i].amount > 0) v.push_back({ n[i].item, n[i].amount }); }
-        return v;
+    t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0; t.w = k.w; t.l = k.l; t.h = k.h; t.step = k.step;
+    for (int i = 0; k.options && i < std::min(k.option_count, 16); i++) { const PlanOption& o = k.options[i]; t.options.push_back({ s(o.key), s(o.title), s(o.unit), o.least, o.most, o.step, o.usual }); }
+    if (k.place) t.place = [fn = k.place, type](Piece* p, std::string* w) {
+        PlanPiece q; Fill(*p, &q); char say[128] = ""; int ok = 1; if (!Ask(p, type, "place", [&] { ok = fn(&q, say, sizeof say); })) return true;
+        if (!ok) { if (w) *w = Words(say, sizeof say); return false; }
+        if (std::isfinite(q.at[0] + q.at[1] + q.at[2] + q.yaw)) { std::copy(q.at, q.at + 3, p->at); p->yaw = q.yaw; } return true;
+    };
+    if (k.join) t.join = [fn = k.join, type](const Piece* a, const Piece& b, std::string* w) {
+        PlanPiece x, y; if (a) Fill(*a, &x); Fill(b, &y); char say[128] = ""; int ok = 0; Ask(&b, type, "join", [&] { ok = fn(type.c_str(), a ? &x : nullptr, &y, say, sizeof say); }); if (!ok && w) *w = Words(say, sizeof say); return ok != 0;
+    };
+    if (k.route) t.route = [fn = k.route, type](const Piece& p, const std::vector<Point>& clicked, std::string* w) {
+        static std::vector<PlanPoint> out(4096); std::vector<PlanPoint> in; for (const Point& c : clicked) in.push_back({ c.x, c.y, c.z }); PlanPiece q; Fill(p, &q); char say[160] = ""; int n = 0;
+        if (!Ask(&p, type, "route", [&] { n = fn(&q, in.data(), (int)in.size(), out.data(), (int)out.size(), say, sizeof say); })) return clicked;
+        if (w) *w = Words(say, sizeof say); std::vector<Point> v; for (int i = 0; i < std::clamp(n, 0, (int)out.size()); i++) v.push_back({ out[(size_t)i].x, out[(size_t)i].y, out[(size_t)i].z }); return v;
+    };
+    if (k.settle) t.settle = [fn = k.settle, type](const Piece& p, std::vector<plan::Node>& nodes, const std::vector<std::pair<int, int>>& links) {
+        std::vector<PlanNode> v; for (const plan::Node& n : nodes) v.push_back({ n.x, n.y, n.z, n.rose, n.fixed }); std::vector<int> l; for (const auto& [a, b] : links) { l.push_back(a); l.push_back(b); } PlanPiece q; Fill(p, &q); int ok = 0;
+        if (!Ask(&p, type, "settle", [&] { ok = fn(&q, v.data(), (int)v.size(), l.data(), (int)links.size()); }) || !ok) return false;
+        for (size_t i = 0; i < v.size(); i++) nodes[i].y = v[i].y; return true;
+    };
+    if (k.path) t.path = [fn = k.path, type](const Piece& p, int strand) {
+        PlanPoint out[256]; PlanPiece q; Fill(p, &q); int n = 0; std::vector<Point> v; if (!Ask(&p, type, "path", [&] { n = fn(&q, strand, out, 256); })) return v;
+        for (int i = 0; i < std::clamp(n, 0, 256); i++) if (std::isfinite(out[i].x + out[i].y + out[i].z)) v.push_back({ out[i].x, out[i].y, out[i].z }); return v;
+    };
+    if (k.facts) t.facts = [fn = k.facts, type](const Piece& p) {
+        PlanFact out[12] = {}; PlanPiece q; Fill(p, &q); int n = 0; std::vector<plan::Fact> v; if (!Ask(&p, type, "facts", [&] { n = fn(&q, out, 12); })) return v;
+        for (int i = 0; i < std::clamp(n, 0, 12); i++) v.push_back({ Words(out[i].title, sizeof out[i].title), Words(out[i].text, sizeof out[i].text) }); return v;
+    };
+    if (k.needs) t.asks = [fn = k.needs, type](const Piece& p) {
+        PlanNeed out[32] = {}; PlanPiece q; Fill(p, &q); int n = 0; std::vector<plan::Need> v; if (!Ask(&p, type, "needs", [&] { n = fn(&q, out, 32); })) return v;
+        for (int i = 0; i < std::clamp(n, 0, 32); i++) if (const std::string item = Words(out[i].item, sizeof out[i].item); std::isfinite(out[i].amount) && out[i].amount > 0) v.push_back({ item, out[i].amount }); return v;
     };
     if (!kinds.Tell(t, why)) return false;
     std::erase_if(told, [&](const plan::Thing& o) { return o.type == t.type; }); told.push_back(std::move(t)); return true;
 }
+bool Section(const PlanSection& s, std::string* why) {
+    plan::Layer l{ s.id ? s.id : "", s.title ? s.title : "", s.color & 0xFFFFFF, nullptr }; if (s.check) l.check = [fn = s.check, id = l.id] { Ask(nullptr, id, "check", [&] { fn(); }); };
+    if (!kinds.Tell(l, why)) return false;
+    std::erase_if(sections, [&](const plan::Layer& o) { return o.id == l.id; }); sections.push_back(std::move(l)); return true;
+}
+
+// ---- what is wrong with the plan
+static std::vector<plan::Warning> warnings; static bool checking = false;
+void Warn(uint32_t id, const char* text) {
+    const plan::Piece* p = pieces.Get(id); if (!checking || !p || !text || !*text || warnings.size() >= 60) return;
+    double x = p->at[0], z = p->at[2]; if (p->ends.size() == 2) { const plan::Piece *a = pieces.Get(p->ends[0]), *b = pieces.Get(p->ends[1]); if (!a || !b) return; x = (a->at[0] + b->at[0]) / 2; z = (a->at[2] + b->at[2]) / 2; }
+    for (const plan::Warning& w : warnings) if (w.text == text && std::hypot(w.x - x, w.z - z) < 12) return;      // once for each place
+    warnings.push_back({ text, x, z });
+}
+const std::vector<plan::Warning>& Warnings() {
+    warnings = plan::Check(kinds, pieces); checking = true; const std::vector<plan::Layer> all = kinds.Layers(); for (const plan::Layer& l : all) if (l.check) l.check(); checking = false; return warnings;
+}
 void Fill(const plan::Piece& p, PlanPiece* o) {
-    *o = {}; o->id = p.id; snprintf(o->type, sizeof o->type, "%s", p.type.c_str()); snprintf(o->layer, sizeof o->layer, "%s", p.layer.c_str()); snprintf(o->drawing, sizeof o->drawing, "%s", p.plan.c_str());
+    *o = {}; o->id = p.id; snprintf(o->type, sizeof o->type, "%s", p.type.c_str()); snprintf(o->section, sizeof o->section, "%s", p.layer.c_str()); snprintf(o->drawing, sizeof o->drawing, "%s", p.plan.c_str());
     o->state = (int)p.state; std::copy(p.at, p.at + 3, o->at); o->yaw = p.yaw; if (p.ends.size() == 2) { o->ends[0] = p.ends[0]; o->ends[1] = p.ends[1]; }
 }
 
@@ -71,7 +123,6 @@ double Price(const std::string& item) { if (price_from) if (const double p = Ask
 std::vector<Line> Materials(const std::string& of) {
     std::map<std::string, double> sum; for (const auto& [id, p] : pieces.All()) if (p.state != plan::State::built && (of.empty() || p.plan == of)) {
         for (const plan::Need& n : kinds.Needs(p, pieces)) sum[n.item] += n.amount;
-        if (const plan::Thing* t = kinds.Find(p.type); t && !(p.ends.empty() && plan::PadUnder(*t, p.at[0], p.at[2], pieces, kinds, id))) { const plan::Dirt d = plan::Earth(*t, p, pieces, ground); if (d.dig > .05) sum["dig_m3"] += d.dig; if (d.fill > .05) sum["fill_m3"] += d.fill; }
     }
     std::vector<Line> v; for (const auto& [item, n] : sum) { const double c = Price(item); v.push_back({ item, kinds.Title(item), n, c < 0 ? -1 : c * n }); }
     std::stable_sort(v.begin(), v.end(), [](const Line& a, const Line& b) { return a.cost > b.cost; }); return v;

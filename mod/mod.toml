@@ -1,7 +1,7 @@
 name = "Planner"
 version = "0.1.0"
 author = "Phelms215"
-description = "Plan roads, poles, pipes and substations on a map, see them in the world as holograms, and get the list of materials."
+description = "Plan what you are going to build on a map, see it in the world as holograms, and get the list of materials. Other mods add their own things to it."
 loader = "4.0"
 events = ["tick", "frame"]
 

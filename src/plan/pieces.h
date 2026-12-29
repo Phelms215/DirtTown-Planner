@@ -1,4 +1,4 @@
-// Everything on the plan of one map: one record for each pole, pipe, pad and stretch of road. A plan is one file.
+// Everything on the plan of one map: one record for each thing and each stretch of line or road. A plan is one file.
 #pragma once
 #include "data.h"
 #include <cstdint>
@@ -10,7 +10,7 @@ namespace plan {
 enum class State { planned, built, damaged };
 struct Piece {
     uint32_t id = 0;
-    std::string type, layer;                                       // "power.pole", "power"
+    std::string type, layer;                                       // "mymod.pump", and the section it is in
     State state = State::planned;
     double at[3] = {}; float yaw = 0;
     std::vector<uint32_t> ends;                                    // a line: the two pieces it joins

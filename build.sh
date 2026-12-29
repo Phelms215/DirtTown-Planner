@@ -15,7 +15,7 @@ if not exist ..\dirt_town_planner_imgui\imgui.obj (
   mkdir ..\dirt_town_planner_imgui 2>nul
   cl %FLAGS% /W1 /c /Fo..\dirt_town_planner_imgui\ third_party\imgui\imgui.cpp third_party\imgui\imgui_draw.cpp third_party\imgui\imgui_tables.cpp third_party\imgui\imgui_widgets.cpp || exit /b 1
 )
-cl %FLAGS% /W4 /Foo\ src\*.cpp src\plan\*.cpp src\game\*.cpp ..\dirt_town_planner_imgui\*.obj /LD /Fe:planner.dll /link /Brepro user32.lib || exit /b 1
+cl %FLAGS% /W4 /Foo\ src\*.cpp src\plan\*.cpp src\own\*.cpp src\game\*.cpp ..\dirt_town_planner_imgui\*.obj /LD /Fe:planner.dll /link /Brepro user32.lib || exit /b 1
 cl %FLAGS% /W4 /Isdk /Foe\ sdk\example\example.cpp /LD /Fe:planner_example.dll /link /Brepro user32.lib || exit /b 1
 B
 sed -i 's/$/\r/' "$W/b.bat"; (cd "$W" && cmd.exe /c b.bat) || { echo "the build failed"; exit 1; }
@@ -23,4 +23,4 @@ rm -rf build; mkdir -p build/planner build/planner_example
 cp -r "$W/planner.dll" mod/* LICENSE THIRD_PARTY.md build/planner/; mkdir -p build/planner/models; python3 tools/models.py build/planner/models
 cp "$W/planner_example.dll" sdk/example/*.toml build/planner_example/; [ -d sdk/example/blueprints ] && cp -r sdk/example/blueprints build/planner_example/
 rm -rf "$W"; echo "built build/planner"
-if [ "$1" = install ]; then : "${DIRT_TOWN:?set DIRT_TOWN to the folder of the game}"; mkdir -p "$DIRT_TOWN/mods/planner"; cp -r build/planner/* "$DIRT_TOWN/mods/planner/"; echo "installed into the game"; fi
+if [ "$1" = install ]; then : "${DIRT_TOWN:?set DIRT_TOWN to the folder of the game}"; mkdir -p "$DIRT_TOWN/mods/planner"; rm -rf "$DIRT_TOWN/mods/planner/models" "$DIRT_TOWN/mods/planner/blueprints"; cp -r build/planner/* "$DIRT_TOWN/mods/planner/"; echo "installed into the game"; fi

@@ -1,9 +1,9 @@
 #!/bin/bash
-# Tries src/plan without the game. What has not changed is not compiled again; the tests run side by side.
+# Tries src/plan and src/own without the game. What has not changed is not compiled again; the tests run side by side.
 set -e; cd "$(dirname "$0")/.."; B=build-test; mkdir -p $B
 cat > $B/Makefile <<'M'
 F := -std=c++20 -Wno-misleading-indentation -O1 -g -Wall -Wextra -fsanitize=address,undefined -MMD -MP
-CORE := $(patsubst src/plan/%.cpp,build-test/%.o,$(wildcard src/plan/*.cpp))
+CORE := $(patsubst src/plan/%.cpp,build-test/%.o,$(wildcard src/plan/*.cpp)) $(patsubst src/own/%.cpp,build-test/own_%.o,$(wildcard src/own/*.cpp))
 TESTS := $(patsubst test/%.cpp,build-test/t_%,$(wildcard test/*.cpp))
 all: $(TESTS) build-test/blueprints_
 build-test/blueprints.o: tools/blueprints.cpp
@@ -11,6 +11,8 @@ build-test/blueprints.o: tools/blueprints.cpp
 build-test/blueprints_: build-test/blueprints.o $(CORE)
 	g++ -fsanitize=address,undefined $^ -o $@
 build-test/%.o: src/plan/%.cpp
+	g++ $(F) -c $< -o $@
+build-test/own_%.o: src/own/%.cpp
 	g++ $(F) -c $< -o $@
 build-test/t_%.o: test/%.cpp
 	g++ $(F) -c $< -o $@

@@ -1,4 +1,4 @@
-// Where things go when a player draws: snapping, rows, roads and pipes, and what is wrong with a plan.
+// Where things go when a player draws: snapping, rows, and the way of lines and roads.
 // Knows nothing of the game: the ground comes in as a function, so test/ can try all of it alone.
 #pragma once
 #include "kinds.h"
@@ -24,27 +24,16 @@ double Height(const Thing& t, const Spot& s, const Ground& g);     // the highes
 const Piece* PadUnder(const Thing& t, double x, double z, const Pieces& all, const Catalog& c, uint32_t self = 0);      // the pad this would stand on, or null
 double Foot(const Thing& t, const Spot& s, const Pieces& all, const Catalog& c, const Ground& g, uint32_t self = 0);      // on top of the pad that is there, or on the ground
 struct Along { double x, z, ground, y; };
-struct Course {                                                    // a road or a buried pipe, worked out
-    std::vector<Along> p;
-    double length = 0, cut = 0, fill = 0, most = 0;                // m, m3, m3, and the furthest it is from the ground
-    double steepest = 0;                                           // of what was laid out, rise over run
+struct Course {                                                    // the way of a line or road that is being drawn
+    std::vector<Along> p; double length = 0; std::string say;      // say: what its mod tells the player about it
     bool off = false;                                              // part of it is off the map
     uint32_t first = 0, last = 0;                                  // pieces it joins on to at its ends
     uint32_t first_line = 0, last_line = 0;                        // or lines it joins somewhere along their way
 };
-struct Stretch { size_t a, b; double m, most; };                   // between two heights: how long, and the steepest it may be
-void Grade(std::vector<double>& y, const std::vector<char>& fixed, const std::vector<Stretch>& way);      // evens out the heights until no stretch is too steep
-std::vector<size_t> Bends(const std::vector<Along>& v);            // which of these a pipe needs a bend at to stay within a hand of them all. The two ends always
-// A road: a curve through the points, evened out until no part is steeper than its kind allows
-Course Road(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g);
-// A buried pipe or cable: from point to point, bending on the way where the ground does. A drain keeps falling from its first point to its last
-Course Pipe(const Thing& t, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join);
-
-struct Dirt { double dig = 0, fill = 0; };                         // m3, by the ground as it is now
-Dirt Earth(const Thing& t, const Piece& p, const Pieces& all, const Ground& g);      // to bring the ground level with a road or a pad
-double LineEnd(const Pieces& all, const Thing& t, const Piece& line, int end);      // how high a buried line's pipe lies at one end
+// Through these places. join: how close counts as joining on, in metres. draft: a piece with the options the player has set
+Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join);
 struct Warning { std::string text; double x, z; };
-std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g);
+std::vector<Warning> Check(const Catalog& c, const Pieces& all);
 bool Covers(const Thing& t, const Piece& p, double x, double z, double more);      // is this point on it
-extern const char* const POINT;                                    // the type of the plain points roads and pipes run through
+extern const char* const POINT;                                    // the type of the plain points lines and roads run through
 }

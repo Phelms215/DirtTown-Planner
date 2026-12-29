@@ -1,26 +1,55 @@
-// An example of a mod that works with Planner: it adds a kind from code, and hangs a little job on it. You build a flag pole by
-// standing at one that is planned and pressing a key. Without Planner the mod still loads, and says so.
+// An example of a mod that works with Planner. It brings a section of its own with a flag pole and strings of lights between them, and
+// does the thinking while the player plans: how far a string reaches, how it sags, what it draws, and whether that is too much.
+// You build a pole by standing at a planned one and pressing a key. Without Planner the mod still loads, and says so.
 #include "../planner.h"
 #include "modloader.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <vector>
 
-static const char* const MOD = "planner_example";
+static const char* const MOD = "planner_example"; static const char *const POLE = "example.flagpole", *const LIGHTS = "example.lights";
 static const MLApi* ml; static const PlannerApi* planner;
+static constexpr double REACH = 25, SOCKET = 2000;                 // metres, and the watts one socket gives
 
-static int Needs(const PlanPiece*, PlanNeed* out, int most) {      // what one takes, for the list of materials
-    if (most < 1) return 1;
-    strcpy_s(out[0].item, "steel_pipe_m"); out[0].amount = 8; return 1;
+static bool Ends(const PlanPiece* p, PlanPiece* a, PlanPiece* b) { return planner->Piece(p->ends[0], a) && planner->Piece(p->ends[1], b); }
+static double Metres(const PlanPiece& a, const PlanPiece& b) { return std::hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]); }
+static double Watts(const PlanPiece* p) { PlanPiece a, b; return Ends(p, &a, &b) ? std::floor(Metres(a, b)) * planner->Option(p, "bulb") : 0; }      // a bulb each metre
+
+static int PoleNeeds(const PlanPiece*, PlanNeed* out, int most) { if (most < 1) return 0; strcpy_s(out[0].item, "steel_pipe_m"); out[0].amount = 8; return 1; }
+static int Join(const char*, const PlanPiece* from, const PlanPiece* to, char* why, int n) {      // may the string go there?
+    if (strcmp(to->type, POLE)) { snprintf(why, (size_t)n, "Lights go from one flag pole to another"); return 0; }
+    if (from && Metres(*from, *to) > REACH) { snprintf(why, (size_t)n, "That is %.0f m. The most is %.0f m", Metres(*from, *to), REACH); return 0; }
+    return 1;
+}
+static int Path(const PlanPiece* p, int strand, PlanPoint* out, int most) {      // where it hangs: Planner draws the hologram along it
+    PlanPiece a, b; if (strand || most < 9 || !Ends(p, &a, &b)) return 0;
+    const double m = Metres(a, b); for (int i = 0; i < 9; i++) { const double s = i / 8.; out[i] = { a.at[0] + (b.at[0] - a.at[0]) * s, a.at[1] + 7.5 + (b.at[1] - a.at[1]) * s - m * .2 * s * (1 - s), a.at[2] + (b.at[2] - a.at[2]) * s }; } return 9;
+}
+static int Facts(const PlanPiece* p, PlanFact* out, int most) { if (most < 1) return 0; strcpy_s(out[0].title, "Draws"); snprintf(out[0].text, sizeof out[0].text, "%.0f W", Watts(p)); return 1; }
+static int LightNeeds(const PlanPiece* p, PlanNeed* out, int most) { PlanPiece a, b; if (most < 1 || !Ends(p, &a, &b)) return 0; strcpy_s(out[0].item, "light_string_m"); out[0].amount = Metres(a, b); return 1; }
+static void Check() {                                              // all strings at once: what hangs together runs from one socket
+    std::vector<PlanPiece> v((size_t)planner->Pieces(LIGHTS, nullptr, 0)); planner->Pieces(LIGHTS, v.data(), (int)v.size()); std::vector<char> seen(v.size(), 0);
+    for (size_t i = 0; i < v.size(); i++) if (!seen[i]) {
+        std::vector<size_t> run{ i }; seen[i] = 1; double sum = 0;
+        for (size_t k = 0; k < run.size(); k++) { const PlanPiece& p = v[run[k]]; sum += Watts(&p); for (size_t j = 0; j < v.size(); j++) if (!seen[j] && (v[j].ends[0] == p.ends[0] || v[j].ends[0] == p.ends[1] || v[j].ends[1] == p.ends[0] || v[j].ends[1] == p.ends[1])) { seen[j] = 1; run.push_back(j); } }
+        if (sum > SOCKET) { char s[96]; snprintf(s, sizeof s, "These lights draw %.0f W. One socket gives %.0f", sum, SOCKET); planner->Warn(v[i].id, s); }
+    }
 }
 static void Join() {                                               // from the first tick, so it does not matter which mod loads first
     planner = PlannerBind(); if (!planner) { ml->Log(MOD, "Planner is not installed: nothing to do"); return; }
-    PlanKind k{}; k.type = "example.flagpole"; k.title = "Flag pole, 8 m"; k.about = "From the SDK example. Stand at a planned one and press the key to build it."; k.layer = "site";
-    k.shape = PLAN_THING; k.flags = PLAN_FREE; k.w = k.l = .4f; k.h = 8; k.step = 10; k.needs = Needs; planner->Tell(&k);
+    const PlanSection section = { "example", "SDK example", 0x3C9A8C, Check }; planner->Section(&section);
+    PlanKind k{}; k.type = POLE; k.title = "Flag pole, 8 m"; k.about = "From the SDK example. Stand at a planned one and press the key to build it."; k.section = "example";
+    k.shape = PLAN_THING; k.flags = PLAN_FREE; k.w = k.l = .4f; k.h = 8; k.step = 20; k.link = LIGHTS; k.needs = PoleNeeds; planner->Tell(&k);
+    const PlanOption bulb = { "bulb", "Each bulb", "W", 5, 60, 5, 10 }; PlanKind l{}; l.type = LIGHTS; l.title = "String of lights"; l.about = "From the SDK example. Hangs between two flag poles."; l.section = "example";
+    l.shape = PLAN_LINE; l.w = .06f; l.options = &bulb; l.option_count = 1; l.join = Join; l.path = Path; l.facts = Facts; l.needs = LightNeeds; planner->Tell(&l);
 }
 static void Tick(uintptr_t site) {
     static bool joined = false; if (!joined) { joined = true; Join(); }
     double me[3]; if (!planner || !*planner->Map() || !ml->KeyPressed(MOD, "build") || !ml->PlayerPos(site, me)) return;
     // a real mod would now do the work in the world. Here we only say that it is done
-    ml->Toast(planner->Built("example.flagpole", me[0], me[2], 4) ? "The flag pole is up" : "No flag pole is planned here");
+    ml->Toast(planner->Built(POLE, me[0], me[2], 4) ? "The flag pole is up" : "No flag pole is planned here");
 }
 BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID) {
     if (why == DLL_PROCESS_ATTACH && (ml = MLBind()) != nullptr) { DisableThreadLibraryCalls(h); ml->Subscribe(MOD, ML_TICK, (void*)&Tick); }

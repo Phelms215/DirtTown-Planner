@@ -10,18 +10,28 @@
 namespace plan {
 enum class Shape { thing, line, road };
 struct Use { std::string item; double amount; bool per_metre; };   // "gravel_m3 1.2 m" or "wood_pole 1"
+struct Point { double x, y, z; };
+struct Node { double x, y, z, rose; bool fixed; };               // a point of a network that came to other ground
+struct Option { std::string key, title, unit; double least = 0, most = 0, step = 0, usual = 0; };      // what the player may set on one
+struct Fact { std::string title, text; };
+// What a kind is, and the answers of the mod it belongs to. Planner itself knows no more about any of them than this
 struct Thing {
-    std::string type, title, about, layer, ends, link, model, from;      // ends: starts of the types a line may join, with spaces between. from: the file or mod it came with
+    std::string type, title, about, layer, link, model, from;      // layer: the section it is in. from: the file or mod it came with
     Shape shape = Shape::thing;
     bool free = false, hidden = false;
     double w = 1, l = 1, h = 1;
-    double reach = 0, depth = 0, high = 0, grade = 0, fall = 0, step = 0;      // high: how far up a line hangs. fall: the least a drain must drop, rise over run
-    int wires = 1; double apart = 0;                               // a line overhead: how many side by side, and how far from one another. A thing: how far apart they are where they reach it
-    double hang = 0;                                               // a thing: how high up it every wire hangs. 0: each line at its own height
-    std::vector<Use> uses;
+    double step = 0;                                               // a row: how far apart they stand
+    std::vector<Use> uses; std::vector<Option> options;
+    // any of these may be empty: then Planner does the plain thing
+    std::function<bool(Piece*, std::string* why)> place;
+    std::function<bool(const Piece* from, const Piece& to, std::string* why)> join;
+    std::function<std::vector<Point>(const Piece&, const std::vector<Point>& clicked, std::string* say)> route;
+    std::function<bool(const Piece&, std::vector<Node>& nodes, const std::vector<std::pair<int, int>>& links)> settle;
+    std::function<std::vector<Point>(const Piece&, int strand)> path;
+    std::function<std::vector<Fact>(const Piece&)> facts;
     std::function<std::vector<Need>(const Piece&)> asks;           // a code mod's own answer, in place of `uses`
 };
-struct Layer { std::string id, title; unsigned color; };           // 0xRRGGBB
+struct Layer { std::string id, title; unsigned color; std::function<void()> check; };      // a section of the list. color: 0xRRGGBB
 struct Item { std::string title; double price; };
 
 class Catalog {
@@ -29,6 +39,7 @@ public:
     // Reads one file. What is wrong in it is left out and named in `wrong`; the rest still counts.
     bool Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong, const std::string& folder = "");      // folder: where its models are
     bool Tell(Thing t, std::string* why);
+    bool Tell(Layer l, std::string* why);
     const Thing* Find(const std::string& type) const;
     const std::vector<Thing>& All() const { return things; }
     const std::vector<Layer>& Layers() const { return layers; }
@@ -39,7 +50,7 @@ public:
 private:
     std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items;
 };
-bool Joins(const std::string& ends, const std::string& type);
-double Hang(const Thing& line, const Thing* on);                   // how high over the foot of this thing the line hangs
+double Set(const Thing& t, const Piece& p, const std::string& key);      // an option as the player has it on this one, or its usual value
+double Wide(const Thing& t, const Piece& p);                       // a road may be set wider or narrower: its option "width"
 double Length(const Piece& p, const Pieces& all);                  // metres between the two pieces a line joins
 }

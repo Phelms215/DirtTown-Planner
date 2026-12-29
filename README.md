@@ -1,7 +1,8 @@
 # Planner for Dirt Town
 
-Plan a job before you dig it. Draw roads, poles, pipes and substations on a map of the site, see them standing in the world as
-holograms, and get the list of what it takes to build them.
+Plan a job before you dig it. Draw it on a map of the site, see it standing in the world as holograms, and get the list of what it
+takes to build. Planner brings roads, buildings and site things. Other mods add their own sections to the list, and do their own
+calculating while you plan: see [the SDK](docs/sdk.md).
 
 ![The drawing board](docs/board.jpg)
 
@@ -21,29 +22,27 @@ Pick something on the left, then click on the map.
 |---|---|
 | Something that stands | Click for one. Drag for a row. `R` turns it |
 | A pad or gravel | Drag for a bigger one. It is level, and the list says how much to dig and fill |
-| A road | Click along its way, right click to finish. It keeps to a grade a truck can climb |
-| A pipe or a buried cable | The same. It follows the ground at its depth. Start or end on another pipe to join it. A drain always runs downhill |
-| A wire | Click one pole, then the next. Dragging a row of poles strings it for you |
+| A road | Click along its way, right click to finish. It keeps to a grade a truck can climb. Set its width before you draw it, or select it and set it later |
+| A line from another mod | Click along its way, or from one thing to the next, whichever its mod asks for |
 
 **Change it.** Click a piece to select it, drag to move it, `R` to turn it, `Delete` to take it away. Shift adds to what is selected, a drag
-over the map selects all in it, and a double click takes a whole road, pipe or wire. Ctrl + wheel raises or lowers it. `Ctrl + Z` takes back
-anything. A road or pipe that is moved, or comes out of a blueprint, is laid again to fit the ground there. 
+over the map selects all in it, and a double click takes a whole road or line. Ctrl + wheel raises or lowers it. `Ctrl + Z` takes back
+anything. A road that is moved, or comes out of a blueprint, is laid again to fit the ground there. 
 
 **Controls.** F1 shows or hides the list of controls: all of them beside the board, and a small card with the main keys out in the world. Each stays
 the way you leave it.
 
-**Holograms.** What is planned stands in the world in its colour: things at their full size, wires with their sag, roads as two edges with
-stakes as high as the fill, pipes as a dashed line over the ground with the pipe itself below. Shift + F6 switches them on or off.
+**Holograms.** What is planned stands in the world in its colour: things at their full size, roads as two edges with
+stakes as high as the fill, and lines where their mod says they run. Shift + F6 switches them on or off.
 
 **Drawings.** A plan can have several, such as "West yard" and "Water". Each can be hidden on its own, and so can each sort of thing on the left.
 
 **Materials.** What the plan still takes, with dirt to dig and fill, and about what it costs. What is built drops out of it.
 
-**Look out for.** Pipes that run into each other, spans that are too long, a road that is too steep, a drain that is too flat. A click on one
+**Look out for.** A road that is too steep or crosses another, two things in one spot, and whatever other mods find wrong. A click on one
 shows where it is.
 
-**Blueprints.** Select some pieces and save them under a name, to put them down again on any map. Two come with Planner: a small
-substation, and a street with four houses.
+**Blueprints.** Select some pieces and save them under a name, to put them down again on any map. One comes with Planner: a street with four houses.
 
 Another mod can tell Planner that you built something. Without one, select it and press "It is built".
 

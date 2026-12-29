@@ -10,7 +10,7 @@
 
 namespace world {
 using plan::Piece; using plan::Shape; using plan::Thing;
-static constexpr double NEAR_ = 180, FAR_ = 400;                   // small things are drawn this close, tall ones and wires this far
+static constexpr double NEAR_ = 180, FAR_ = 400;                   // small things are drawn this close, tall ones and lines this far
 struct V { double x, y, z; };
 struct One { int model; Pose at; };
 static std::vector<One> list; static std::map<std::string, int> models; static bool stale = true;
@@ -49,27 +49,15 @@ static double Closest(const Piece& a, const Piece& b) {            // how near t
 }
 static double Ground(double x, double z, double otherwise) { const double y = host::ground(x, z); return std::isfinite(y) ? y : otherwise; }
 
-static void Wires(const Thing& t, const Piece& a, const Piece& b, int bar) {
-    const double dx = b.at[0] - a.at[0], dz = b.at[2] - a.at[2], m = std::max(.1, std::hypot(dx, dz)), nx = dz / m, nz = -dx / m, low = m * m * .0004;      // 1 m of sag on 50 m
-    auto side = [&](const Piece& p) { double x = std::cos(p.yaw), z = -std::sin(p.yaw); const double d = x * nx + z * nz; return d < 0 ? V{ -x, 0, -z } : V{ x, 0, z }; }; const V sa = side(a), sb = side(b);      // along the crossarm, on the same side at both ends
-    const Thing *ka = host::KindOf(a), *kb = host::KindOf(b); const double ha = plan::Hang(t, ka), hb = plan::Hang(t, kb), ra = ka && ka->apart > 0 ? ka->apart : t.apart, rb = kb && kb->apart > 0 ? kb->apart : t.apart;
-    for (int w = 0; w < t.wires; w++) {
-        const double o = w - (t.wires - 1) / 2.; const V p{ a.at[0] + sa.x * o * ra, a.at[1] + ha, a.at[2] + sa.z * o * ra }, q{ b.at[0] + sb.x * o * rb, b.at[1] + hb, b.at[2] + sb.z * o * rb }; V was = p;
-        const int n = std::clamp((int)(m / 8), 2, 14); for (int i = 1; i <= n; i++) { const double s = (double)i / n; const V now{ p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s - 4 * low * s * (1 - s), p.z + (q.z - p.z) * s }; Bar(bar, was, now, std::clamp(Away(now.x, now.z) / 60, 1., 4.) * std::max(.02, t.w / 2)); was = now; }
+static void Line(const Thing& t, const Piece& l, const Piece& a, const Piece& b, int bar) {      // where its mod says each strand runs, or straight from one end to the other
+    for (int n = 0; n < 32; n++) {
+        std::vector<plan::Point> v; if (t.path) v = t.path(l, n); else if (!n) v = { { a.at[0], a.at[1], a.at[2] }, { b.at[0], b.at[1], b.at[2] } };
+        if (v.size() < 2) break;
+        for (size_t i = 0; i + 1 < v.size(); i++) if (const double away = Away(v[i].x, v[i].z); away < FAR_) Bar(bar, { v[i].x, v[i].y, v[i].z }, { v[i + 1].x, v[i + 1].y, v[i + 1].z }, std::clamp(away / 60, 1., 4.) * std::max(.02, t.w / 2));      // thicker far off, or it would flicker
     }
 }
-static void Pipe(const Thing& t, const Piece& l, const Piece& a, const Piece& b, int bar) {
-    const double y0 = plan::LineEnd(host::pieces, t, l, 0), y1 = plan::LineEnd(host::pieces, t, l, 1), m = std::hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]);
-    Bar(bar, { a.at[0], y0, a.at[2] }, { b.at[0], y1, b.at[2] }, std::max(.03, t.w / 2));      // the pipe itself: one sees it when the trench is open
-    const int n = std::clamp((int)std::ceil(m / 3), 1, 300); double x = a.at[0], z = a.at[2], y = Ground(x, z, y0);      // and its mark over it, dashed, above the grass
-    for (int i = 1; i <= n; i++) {
-        const double s = (double)i / n, nx = a.at[0] + (b.at[0] - a.at[0]) * s, nz = a.at[2] + (b.at[2] - a.at[2]) * s, ny = Ground(nx, nz, y0);
-        if (Away(nx, nz) < NEAR_) { Bar(bar, { x, y + .4, z }, { x + (nx - x) * .7, y + .4 + (ny - y) * .7, z + (nz - z) * .7 }, .035); if (i % 5 == 0 || i == n) Bar(bar, { nx, ny, nz }, { nx, ny + .9, nz }, .02); }
-        x = nx; y = ny; z = nz;
-    }
-}
-static void Road(const Thing& t, const Piece& a, const Piece& b, int bar) {
-    const double dx = b.at[0] - a.at[0], dz = b.at[2] - a.at[2], m = std::max(.1, std::hypot(dx, dz)), nx = dz / m * t.w / 2, nz = -dx / m * t.w / 2;
+static void Road(double wide, const Piece& a, const Piece& b, int bar) {
+    const double dx = b.at[0] - a.at[0], dz = b.at[2] - a.at[2], m = std::max(.1, std::hypot(dx, dz)), nx = dz / m * wide / 2, nz = -dx / m * wide / 2;
     for (int s : { -1, 1 }) {                                      // both edges at the height the road will have, or on the ground where that is higher, and a stake as high as the fill
         const double x0 = a.at[0] + nx * s, z0 = a.at[2] + nz * s, x1 = b.at[0] + nx * s, z1 = b.at[2] + nz * s, g0 = Ground(x0, z0, a.at[1]), g1 = Ground(x1, z1, b.at[1]);
         Bar(bar, { x0, std::max(a.at[1], g0) + .05, z0 }, { x1, std::max(b.at[1], g1) + .05, z1 }, .035); Bar(bar, { x1, std::min(b.at[1], g1), z1 }, { x1, std::max(b.at[1], g1) + .8, z1 }, .02);
@@ -83,9 +71,9 @@ static void Make() {
         const unsigned c = Color(p.layer);
         if (p.ends.size() == 2) {
             const Piece *a = host::pieces.Get(p.ends[0]), *b = host::pieces.Get(p.ends[1]); if (!a || !b) continue;
-            const bool over = t->shape == Shape::line && t->high > 0; if (Closest(*a, *b) > (over ? FAR_ : NEAR_)) continue;
+            if (Closest(*a, *b) > (t->shape == Shape::line ? FAR_ : NEAR_)) continue;
             static const std::vector<plan::Bar> BAR{ { { 0, 0, -.5 }, { 0, 0, .5 }, 1 } }; const int bar = Made("bar", BAR, c);
-            if (t->shape == Shape::road) Road(*t, *a, *b, bar); else if (over) Wires(*t, *a, *b, bar); else Pipe(*t, p, *a, *b, bar);
+            if (t->shape == Shape::road) Road(plan::Wide(*t, p), *a, *b, bar); else Line(*t, p, *a, *b, bar);
         } else if (Away(p.at[0], p.at[2]) < (t->h >= 5 ? FAR_ : NEAR_)) {
             char name[64]; snprintf(name, sizeof name, "box_%.2fx%.2fx%.2f", t->w, t->l, t->h);
             int model = t->model.empty() ? -1 : Model(t->model); if (model < 0) model = Made(name, plan::Frame(t->w, t->l, t->h), c);
