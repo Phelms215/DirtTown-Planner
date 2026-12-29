@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds build/planner with the Visual Studio 2022 Build Tools, from WSL. "./build.sh install" also copies it into the game:
+# Builds build/planner with the Visual Studio 2022 Build Tools, from WSL. "./build.sh zip" also packs the download.
+# "./build.sh install" also copies it into the game:
 # set DIRT_TOWN to the game's folder.
 set -e; cd "$(dirname "$0")"
 TEMP_WIN=$(cd /mnt/c && cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r'); W="$(wslpath "$TEMP_WIN")/dirt_town_planner_build"
@@ -23,4 +24,14 @@ rm -rf build; mkdir -p build/planner build/planner_example
 cp -r "$W/planner.dll" mod/* LICENSE THIRD_PARTY.md build/planner/; mkdir -p build/planner/models; python3 tools/models.py build/planner/models
 cp "$W/planner_example.dll" sdk/example/*.toml build/planner_example/; [ -d sdk/example/blueprints ] && cp -r sdk/example/blueprints build/planner_example/
 rm -rf "$W"; echo "built build/planner"
+if [ "$1" = zip ]; then      # the download: build/Planner-<version>.zip
+  python3 - <<'P'
+import os, tomllib, zipfile
+out = 'build/Planner-%s.zip' % tomllib.load(open('mod/mod.toml', 'rb'))['version']
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for d, _, files in sorted(os.walk('build/planner')):
+        for f in sorted(files): z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), 'build'))
+print('packed', out)
+P
+fi
 if [ "$1" = install ]; then : "${DIRT_TOWN:?set DIRT_TOWN to the folder of the game}"; mkdir -p "$DIRT_TOWN/mods/planner"; rm -rf "$DIRT_TOWN/mods/planner/models" "$DIRT_TOWN/mods/planner/blueprints"; cp -r build/planner/* "$DIRT_TOWN/mods/planner/"; echo "installed into the game"; fi
