@@ -1,0 +1,12 @@
+# Adding to Planner needs no code: a file named <anything>.planner.toml in your mod's folder is enough.
+[[kind]]
+type = "example.barrier"
+title = "Concrete barrier, 3 m"
+about = "From the SDK example. Drag it along a road."
+layer = "site"
+size = [0.6, 3, 0.8]        # wide, long, high
+free = true                 # any spot and any angle
+needs = ["barrier 1"]
+
+[items]
+barrier = ["Concrete barrier", 380]

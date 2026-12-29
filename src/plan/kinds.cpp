@@ -31,7 +31,7 @@ bool Catalog::Tell(Thing t, std::string* why) {
     LayerOf(t.layer); things.push_back(std::move(t)); return true;
 }
 
-bool Catalog::Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong) {
+bool Catalog::Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong, const std::string& folder) {
     Data d; std::string why; auto bad = [&](const std::string& w) { if (wrong) wrong->push_back(from + ": " + w); };
     if (!Parse(text, &d, &why)) { bad(why); return false; }
     for (const Table* t : d.All("layer")) {
@@ -41,7 +41,7 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         if (o != layers.end()) *o = l; else layers.push_back(l);
     }
     for (const Table* t : d.All("kind")) {
-        Thing k; k.from = from; k.type = t->Text("type"); k.title = t->Text("title"); k.about = t->Text("about"); k.layer = t->Text("layer"); k.ends = t->Text("ends"); k.link = t->Text("link"); k.model = t->Text("model");
+        Thing k; k.from = from; k.type = t->Text("type"); k.title = t->Text("title"); k.about = t->Text("about"); k.layer = t->Text("layer"); k.ends = t->Text("ends"); k.link = t->Text("link"); k.model = t->Text("model"); if (!k.model.empty() && !folder.empty()) k.model = folder + "/" + k.model;
         const std::string shape = t->Text("shape", "thing"); k.shape = shape == "line" ? Shape::line : shape == "road" ? Shape::road : Shape::thing;
         if (shape != "thing" && shape != "line" && shape != "road") { bad(k.type + ": shape is \"thing\", \"line\" or \"road\""); continue; }
         const std::vector<double> size = t->Numbers("size"); if (size.size() != 3) { bad(k.type + ": needs size = [wide, long, high]"); continue; }

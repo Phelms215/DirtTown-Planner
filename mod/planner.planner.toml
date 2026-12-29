@@ -75,6 +75,7 @@ title = "Wood pole, 12 m"
 about = "Standard street pole. Carries power, and phone or data lower down."
 layer = "power"
 size = [2.5, 0.4, 12]
+model = "models/power.pole.mesh"
 free = true
 step = 45
 link = "power.line"
@@ -98,6 +99,7 @@ title = "Steel pole, 20 m"
 about = "Tall single steel pole for high voltage, one arm up high and two lower."
 layer = "power"
 size = [6, 1.2, 20]
+model = "models/tower.delta.mesh"
 free = true
 step = 110
 link = "tower.line"
@@ -108,6 +110,7 @@ title = "Lattice tower, 20 m"
 about = "Wide steel tower for high voltage lines across open ground."
 layer = "power"
 size = [14, 4, 20]
+model = "models/tower.lattice.mesh"
 free = true
 step = 140
 link = "tower.line"
@@ -142,6 +145,7 @@ title = "Pad transformer"
 about = "Green box on a slab. Steps street power down for houses."
 layer = "power"
 size = [1.6, 1.6, 1.5]
+model = "models/power.transformer.pad.mesh"
 free = true
 needs = ["pad_transformer 1", "concrete_m3 0.5"]
 [[kind]]
@@ -150,6 +154,7 @@ title = "Generator"
 about = "Power for a place the line does not reach yet."
 layer = "power"
 size = [1.4, 3, 1.8]
+model = "models/power.generator.mesh"
 free = true
 needs = ["generator 1"]
 [[kind]]
@@ -158,6 +163,7 @@ title = "Substation transformer"
 about = "The big one. Turns high voltage into street voltage."
 layer = "power"
 size = [3, 4, 4.5]
+model = "models/station.transformer.mesh"
 free = true
 needs = ["station_transformer 1", "concrete_m3 8"]
 [[kind]]
@@ -166,6 +172,7 @@ title = "Substation breaker"
 about = "Cuts the power when something goes wrong on the line."
 layer = "power"
 size = [2.4, 1.6, 4]
+model = "models/station.breaker.mesh"
 free = true
 needs = ["station_breaker 1", "concrete_m3 2"]
 [[kind]]
@@ -174,6 +181,7 @@ title = "Disconnect switch"
 about = "Opens the line where you can see it, so it is safe to work on."
 layer = "power"
 size = [4, 1.2, 4.5]
+model = "models/station.disconnect.mesh"
 free = true
 needs = ["station_disconnect 1", "concrete_m3 2"]
 [[kind]]
@@ -182,6 +190,7 @@ title = "Dead-end frame"
 about = "Steel frame where the high voltage line comes into the substation."
 layer = "power"
 size = [10, 1, 12]
+model = "models/station.deadend.mesh"
 free = true
 needs = ["deadend_frame 1", "concrete_m3 6"]
 [[kind]]
@@ -190,6 +199,7 @@ title = "Control house"
 about = "Small building for the substation's controls."
 layer = "power"
 size = [4, 6, 3.2]
+model = "models/station.control.mesh"
 free = true
 needs = ["control_house 1", "concrete_m3 5"]
 
@@ -220,6 +230,7 @@ title = "Street cabinet"
 about = "Where the fiber for a street splits off to each house."
 layer = "data"
 size = [1.2, 0.6, 1.5]
+model = "models/data.cabinet.mesh"
 free = true
 needs = ["street_cabinet 1"]
 
@@ -248,6 +259,7 @@ title = "Fire hydrant"
 about = "Goes on a water main, about every 120 m along a street."
 layer = "water"
 size = [0.5, 0.5, 0.9]
+model = "models/water.hydrant.mesh"
 free = true
 step = 120
 needs = ["hydrant 1"]
@@ -257,6 +269,7 @@ title = "Well pump"
 about = "Pulls water up from a well. Needs power."
 layer = "water"
 size = [1.6, 1.6, 1.4]
+model = "models/water.pump.mesh"
 free = true
 needs = ["well_pump 1", "concrete_m3 0.5"]
 [[kind]]
@@ -265,6 +278,7 @@ title = "Water tower"
 about = "Stores water up high, so there is pressure when the pump is off."
 layer = "water"
 size = [6, 6, 14]
+model = "models/water.tower.mesh"
 free = true
 needs = ["water_tower 1", "concrete_m3 12"]
 
@@ -293,6 +307,7 @@ title = "Gas regulator station"
 about = "Brings the pressure down before the gas goes to the street."
 layer = "gas"
 size = [2, 3, 1.8]
+model = "models/gas.regulator.mesh"
 free = true
 needs = ["gas_regulator 1", "concrete_m3 1"]
 [[kind]]
@@ -301,6 +316,7 @@ title = "Gas tank"
 about = "Gas for a place with no main."
 layer = "gas"
 size = [1.6, 4.5, 1.8]
+model = "models/gas.tank.mesh"
 free = true
 needs = ["gas_tank 1", "concrete_m3 1"]
 
@@ -331,6 +347,7 @@ title = "Manhole"
 about = "Way down to the sewer. Put one at every bend, and at least every 100 m."
 layer = "sewer"
 size = [1.2, 1.2, 0.1]
+model = "models/sewer.manhole.mesh"
 free = true
 step = 90
 link = "sewer.main"
@@ -341,6 +358,7 @@ title = "Septic tank"
 about = "For a house with no sewer."
 layer = "sewer"
 size = [2, 3, 0.2]
+model = "models/sewer.septic.mesh"
 free = true
 needs = ["septic_tank 1"]
 
@@ -381,6 +399,7 @@ title = "House lot, 8 x 6 m"
 about = "Marks where a house goes, so pipes and wires can be planned to it."
 layer = "buildings"
 size = [8, 6, 5]
+model = "models/building.house.mesh"
 free = true
 step = 20
 [[kind]]
@@ -389,6 +408,7 @@ title = "Shop, 14 x 9 m"
 about = "Marks where a shop or a workshop goes."
 layer = "buildings"
 size = [14, 9, 5.5]
+model = "models/building.shop.mesh"
 free = true
 step = 24
 [[kind]]
@@ -397,6 +417,7 @@ title = "Large building, 30 x 20 m"
 about = "Marks where a warehouse or a plant goes."
 layer = "buildings"
 size = [30, 20, 9]
+model = "models/building.large.mesh"
 free = true
 
 # ---------------------------------------------------------------- site
@@ -406,6 +427,7 @@ title = "Chain link fence, 3 m"
 about = "Drag it around a site. Panels join end to end."
 layer = "site"
 size = [0.1, 3, 2.2]
+model = "models/site.fence.mesh"
 free = true
 needs = ["fence_panel 1"]
 [[kind]]
@@ -414,6 +436,7 @@ title = "Gate, 6 m"
 about = "Leave a gap in the fence for one, wide enough for a truck."
 layer = "site"
 size = [0.1, 6, 2.2]
+model = "models/site.gate.mesh"
 free = true
 needs = ["fence_gate 1"]
 [[kind]]
@@ -429,6 +452,7 @@ title = "Street light, 8 m"
 about = "Drag a row of them along a road."
 layer = "site"
 size = [0.5, 2, 8]
+model = "models/site.streetlight.mesh"
 free = true
 step = 30
 needs = ["street_light 1", "concrete_m3 0.5"]
@@ -438,6 +462,7 @@ title = "Marker"
 about = "A stake to mark a spot. Give it a name on the right."
 layer = "site"
 size = [0.3, 0.3, 2]
+model = "models/site.marker.mesh"
 free = true
 
 # ---------------------------------------------------------------- what things are called and about cost, in dollars

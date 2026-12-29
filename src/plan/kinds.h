@@ -26,7 +26,7 @@ struct Item { std::string title; double price; };
 class Catalog {
 public:
     // Reads one file. What is wrong in it is left out and named in `wrong`; the rest still counts.
-    bool Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong);
+    bool Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong, const std::string& folder = "");      // folder: where its models are
     bool Tell(Thing t, std::string* why);
     const Thing* Find(const std::string& type) const;
     const std::vector<Thing>& All() const { return things; }

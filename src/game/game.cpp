@@ -1,0 +1,127 @@
+#include "game.h"
+#include <cmath>
+#include <cstddef>
+
+namespace game {
+struct Text { const char* p; uint64_t n; char buf[16]; };          // the game's std::string
+static const MLApi* ml; static const char* mod; static const GameBuild* B;
+static void (*orig_frame)(uintptr_t); static void (*draw_cb)(uintptr_t);
+template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
+
+static void Frame(uintptr_t site) {
+    orig_frame(site);
+    __try { if (draw_cb) draw_cb(site); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { draw_cb = nullptr; ml->Log(mod, "drawing the holograms failed. They are off until the game is started again"); }
+}
+bool Init(const MLApi* api, const char* name, void (*on_draw)(uintptr_t)) {
+    ml = api; mod = name; draw_cb = on_draw; B = FindBuild(ml->game_id);
+    if (!B) { ml->Log(mod, "off: it does not know this version of the game (%s) yet", ml->game_id); return false; }
+    const struct { const char* what; const Routine& r; } all[] = { { "load model", B->load_model }, { "alloc", B->alloc }, { "release", B->release }, { "ground", B->ground }, { "ground cell", B->cell }, { "frame", B->frame_fn } };
+    for (const auto& a : all) if (!Matches(ml->game, a.r)) { ml->Log(mod, "off: the game's %s routine is not what was expected", a.what); B = nullptr; return false; }
+    if (!ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)) { ml->Log(mod, "off: the drawing call could not be hooked"); B = nullptr; return false; }
+    return true;
+}
+
+static bool Read(uintptr_t at, char* out, size_t n) {
+    const Text& t = At<Text>(at); *out = 0; if (!t.p || !t.n || t.n >= n) return false;
+    memcpy(out, t.p, (size_t)t.n); out[t.n] = 0; return true;
+}
+static bool ReadFiles(uintptr_t site, char* file, char* save, char* title, size_t n) {
+    __try { Read(site + B->site_name, title, n); Read(site + B->site_save, save, n); return Read(site + B->site_file, file, n) && !strstr(file, "/data/ui/"); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool SiteFiles(uintptr_t site, std::string* file, std::string* save, std::string* title) {
+    char f[1024] = "", s[1024] = "", t[1024] = ""; if (!B || !site || !ReadFiles(site, f, s, t, sizeof f)) return false;
+    *file = f; *save = s; *title = t; return true;
+}
+bool Look(uintptr_t site, float* yaw) {
+    if (!B) return false;
+    __try {
+        const uintptr_t w = ml->Controlled(site); char name[64] = ""; if (!w || !ml->MachineName(w, name, sizeof name) || strncmp(name, "walker", 6)) return false;
+        *yaw = At<float>(w + B->look_yaw); return std::isfinite(*yaw);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+// ---- the ground. A cell is 32 bytes: a base height, the materials of its four layers as bytes at +0xC, their thicknesses at
+// +0x10. Five bits of the byte are the material, the game masks them so
+struct Grid { uint32_t w, h; float cell; int32_t ox, oz; };
+static bool ReadGrid(uintptr_t site, Grid* g) {
+    const uintptr_t at = site + B->grid; *g = { At<uint32_t>(at + 0x9C), At<uint32_t>(at + 0xA0), At<float>(at + 0xAC), At<int32_t>(at + 0xBC), At<int32_t>(at + 0xC0) };
+    return g->w && g->h && g->w <= 16384 && g->h <= 16384 && g->cell > .01f && g->cell < 100;
+}
+static bool CellAt(const Grid& g, double x, double z, uint32_t* n) {
+    const double ix = std::floor(x / g.cell) - g.ox, iz = std::floor(z / g.cell) - g.oz; if (!(ix >= 0 && iz >= 0 && ix < g.w && iz < g.h)) return false;
+    *n = (uint32_t)iz * g.w + (uint32_t)ix; return true;
+}
+bool Surface(uintptr_t site, double x, double z, Top* out) {
+    if (!B) return false;
+    __try {
+        Grid g; uint32_t n; if (!ReadGrid(site, &g) || !CellAt(g, x, z, &n)) return false;
+        const uint8_t* p = Fn<const uint8_t* (*)(uintptr_t, uint32_t)>(B->cell)(site + B->grid, n); if (!p) return false;
+        float t; memcpy(&out->height, p, 4); out->material = -1;
+        for (int i = 0; i < 4; i++) { memcpy(&t, p + 0x10 + 4 * i, 4); if (t > 0) { out->height += t; out->material = p[0xC + i] & 31; } }
+        return out->material >= 0 && std::isfinite(out->height);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+float Ground(uintptr_t site, double x, double z) {                 // the game answers beyond the edge as well, but there is nothing there to stand on
+    if (!B) return NAN;
+    __try { Grid g; uint32_t n; if (!ReadGrid(site, &g) || !CellAt(g, x, z, &n)) return NAN; return Fn<float (*)(uintptr_t, float, float)>(B->ground)(site, (float)x, (float)z); } __except (EXCEPTION_EXECUTE_HANDLER) { return NAN; }
+}
+constexpr size_t MATERIAL = 0x178;
+int Material(uintptr_t site, const char* name) {
+    if (!B) return -1;
+    __try {
+        const uintptr_t list = At<uintptr_t>(site + B->materials); const uint64_t n = At<uint64_t>(site + B->materials + 8);
+        for (uint64_t i = 0; i < n && i < 256; i++) { const Text& t = At<Text>(list + i * MATERIAL); if (t.n == strlen(name) && !memcmp(t.p, name, t.n)) return (int)i; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return -1;
+}
+
+// ---- machines, for the map
+size_t Machines(uintptr_t site) { if (!B) return 0; __try { const uint64_t n = At<uint64_t>(site + B->machines + 8); return n < 100000 ? (size_t)n : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+bool Where(uintptr_t site, size_t i, double xyz[3]) {
+    if (i >= Machines(site)) return false;
+    alignas(32) double c[4] = {};                                  // the getter writes four
+    __try { const uintptr_t m = At<uintptr_t>(At<uintptr_t>(site + B->machines) + i * 8); if (!m) return false; (*(void* (***)(double*, uintptr_t))m)[B->pos_slot](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    memcpy(xyz, c, 3 * sizeof(double)); return std::isfinite(c[0]) && std::isfinite(c[1]) && std::isfinite(c[2]);
+}
+
+// ---- models
+static int LoadBody(uintptr_t site, const char* path) { Text t{ path, strlen(path), {} }; return Fn<int (*)(uintptr_t, const Text*)>(B->load_model)(site, &t); }
+int LoadModel(uintptr_t site, const char* path) { if (!B) return -1; __try { return LoadBody(site, path); } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
+
+// One entry of the picture's list of things to draw, as the game fills it for its own rock drill
+#pragma pack(push, 1)
+struct Item {
+    Pose at;
+    float scale[2]; float one; int32_t three; uint64_t z0; uint16_t model, range; uint8_t material, z1[3];
+    uint8_t z2[26]; uint8_t ff, z3[5];
+    float up[2]; uint8_t own, z4[3]; float one2; uint8_t z5[0x30];
+    float axis[8]; uint8_t z6[0x20];
+};
+#pragma pack(pop)
+static_assert(sizeof(Item) == 0x120 && offsetof(Item, model) == 0x78 && offsetof(Item, ff) == 0x9A && offsetof(Item, up) == 0xA0 && offsetof(Item, axis) == 0xE0);
+struct Range { int32_t part; uint8_t material, rest[0x27]; };
+static_assert(sizeof(Range) == 0x2C);
+
+static uintptr_t ModelAt(uintptr_t site, int i) {                  // they sit two to a block in a std::deque
+    const uintptr_t d = site + B->models; const int64_t n = int64_t(At<uintptr_t>(d) - At<uintptr_t>(d + 8)) / 0xC0 + i;
+    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * 0xC0;
+}
+static void Append(uintptr_t site, const Item& it) {
+    uintptr_t& list = At<uintptr_t>(site + B->items); uint64_t &count = At<uint64_t>(site + B->items + 8), &room = At<uint64_t>(site + B->items + 16);
+    if (count == room) {
+        const uint64_t more = room ? room * 2 : 64; const uintptr_t to = Fn<uintptr_t (*)(size_t, size_t)>(B->alloc)(more * sizeof(Item), 32); if (!to) return;
+        if (count) memcpy((void*)to, (void*)list, count * sizeof(Item));
+        Fn<void (*)(uintptr_t, size_t)>(B->release)(list, 32); list = to; room = more;
+    }
+    memcpy((void*)(list + count * sizeof(Item)), &it, sizeof it); count++;
+}
+void Draw(uintptr_t site, int model, const Pose& at) {
+    if (!B || model < 0) return;
+    const uintptr_t m = ModelAt(site, model), ranges = At<uintptr_t>(m + 0x18); const uint64_t n = At<uint64_t>(m + 0x20);
+    for (uint64_t i = 0; i < n && i < 64; i++) {
+        Item it{}; it.at = at; it.scale[0] = it.scale[1] = it.one = it.one2 = it.up[1] = it.axis[2] = 1; it.three = 3; it.ff = 0xFF; it.own = 1;
+        it.model = (uint16_t)model; it.range = (uint16_t)i; it.material = At<Range>(ranges + i * sizeof(Range)).material; Append(site, it);
+    }
+}
+}

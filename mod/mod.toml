@@ -1,0 +1,16 @@
+name = "Planner"
+version = "0.1.0"
+author = "Phelms215"
+description = "Plan roads, poles, pipes and substations on a map, see them in the world as holograms, and get the list of materials."
+loader = "4.0"
+events = ["tick", "frame"]
+
+[[setting]]
+name = "open"
+default = "F7"
+help = "Opens and closes the drawing board."
+
+[[setting]]
+name = "holograms"
+default = "F8"
+help = "Shows or hides what is planned in the world."

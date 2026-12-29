@@ -1,0 +1,11 @@
+// Writes the game's .mesh files (DIGM v2) for holograms: bars, and frames one looks through
+#pragma once
+#include <string>
+#include <vector>
+
+namespace plan {
+struct Bar { double a[3], b[3], r; };
+std::string Mesh(const std::vector<Bar>& bars, unsigned color);    // 0xRRGGBB
+std::vector<Bar> Frame(double w, double l, double h);              // the edges of a box that stands on the ground, and a cross at its middle
+unsigned Bright(unsigned color);                                   // a layer's colour as its holograms wear it
+}

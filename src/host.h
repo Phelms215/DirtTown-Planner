@@ -1,0 +1,41 @@
+// The plan of the open map and all that goes with it: files, kinds from every mod, prices, and what the player has switched on
+#pragma once
+#include "../sdk/planner.h"
+#include "../third_party/modloader/modloader.h"
+#include "plan/edit.h"
+#include <set>
+#include <string>
+#include <vector>
+
+namespace host {
+extern const char* const MOD;
+extern const MLApi* ml;
+extern plan::Pieces pieces; extern plan::Catalog kinds; extern plan::History history;
+extern std::string map, title, drawing;                            // map: "" when none is open. drawing: new pieces go on this one
+extern std::set<std::string> hidden, hidden_drawings;              // layers and drawings that are switched off, on the map and in the world
+extern bool holograms; extern uintptr_t site; extern double me[3];
+extern plan::Ground ground;
+
+void Start(const std::string& folder);                             // the mod's own folder
+void Site(uintptr_t site);                                         // a map opened, or the main menu did
+void Tick(uintptr_t site);
+void ViewChanged();                                                // something in hidden, holograms or drawing: it is kept too
+plan::Pen Pen();
+const plan::Thing* KindOf(const plan::Piece& p);
+bool Shown(const plan::Piece& p);
+std::set<std::string> Drawings();
+std::string Home();                                                // where plans and blueprints are kept, "" when not known yet
+
+struct Line { std::string item, title; double amount, cost; };     // cost below 0: nobody knows its price
+std::vector<Line> Materials(const std::string& drawing);           // of what is still to be built. "" for all
+double Price(const std::string& item);
+void PriceFrom(double (*fn)(const char*));
+bool Tell(const PlanKind& k, std::string* why);
+int AskNeeds(int (*fn)(const PlanPiece*, PlanNeed*, int), const PlanPiece* p, PlanNeed* out, int most);      // another mod's code, guarded
+void Fill(const plan::Piece& p, PlanPiece* out);
+
+struct Print { std::string name, file, from; };                    // from: the mod it came with, "" for the player's own
+std::vector<Print> Blueprints();
+bool Keep(const std::string& name, const std::string& text, std::string* why);
+bool Forget(const Print& p);
+}

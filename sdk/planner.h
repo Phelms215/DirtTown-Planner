@@ -51,11 +51,15 @@ typedef struct PlanKind {
     float w, l, h;       // metres. THING: width, length, height. LINE: w is its thickness. ROAD: w is its width, h its depth of surface
     float reach;         // LINE: how far apart its two ends may be. 0: any distance
     float depth;         // LINE: metres under the ground. 0: not buried
-    float grade;         // ROAD, buried LINE: the steepest it may be, as rise over run. 0: no limit
+    float high;          // LINE: metres up its ends it hangs. 0: from their feet
+    float grade;         // ROAD: the steepest it may be, as rise over run. 0: no limit
+    float fall;          // buried LINE: the least it must drop, as rise over run, for a drain. 0: it need not
     float step;          // THING: how far apart they stand when the player drags a row. 0: side by side
+    int wires;           // LINE overhead: how many side by side. 0 counts as 1
+    float apart;         // and how many metres from one another
     const char* ends;    // LINE: what it may join, as the start of a type ("power."). Null or "": it makes its own points
     const char* link;    // THING: a LINE type that is strung between them when the player drags a row. Null: none
-    const char* model;   // full path of a .mesh for its hologram. Null: a box of its size
+    const char* model;   // full path of a .mesh for its hologram. Null: a see-through box of its size
     int (*needs)(const PlanPiece* piece, PlanNeed* out, int most);      // what building one takes. Null: nothing
 } PlanKind;
 
