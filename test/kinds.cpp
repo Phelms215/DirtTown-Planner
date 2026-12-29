@@ -13,7 +13,7 @@ int main() {
         CHECK(!t.about.empty()); if (t.about.empty()) printf("  %s has no description\n", t.type.c_str());
         for (const Use& u : t.uses) { CHECK(c.Price(u.item) >= 0); if (c.Price(u.item) < 0) printf("  %s needs %s, which has no price\n", t.type.c_str(), u.item.c_str()); }
         if (!t.link.empty()) { const Thing* l = c.Find(t.link); CHECK(l && l->shape == Shape::line); if (l) CHECK(l->reach == 0 || t.step <= l->reach); }      // a dragged row can always be strung
-        if (!t.ends.empty()) { bool any = false; for (const Thing& o : c.All()) any |= o.type.rfind(t.ends, 0) == 0; CHECK(any); }
+        if (!t.ends.empty()) { bool any = false; for (const Thing& o : c.All()) any |= Joins(t.ends, o.type); CHECK(any); }
     }
     Pieces p; Piece a; a.type = "power.pole"; const uint32_t x = p.Add(a); a.at[0] = 30; a.at[2] = 40; const uint32_t y = p.Add(a); Piece w; w.type = "power.line"; w.ends = { x, y }; const uint32_t z = p.Add(w);
     CHECK(std::fabs(Length(*p.Get(z), p) - 50) < 1e-9);

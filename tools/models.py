@@ -77,8 +77,7 @@ def big_transformer(h, w, l, tall):
     h.box(-w / 2, w / 2, 0, .25, -l / 2, l / 2, .03); h.box(-.9, .9, .25, 2.7, -1.5, 1.5, .035)
     for s in (-1, 1):
         for i in range(7): z = -1.2 + i * .4; h.path([(s * .9, .7, z), (s * 1.4, .7, z), (s * 1.4, 2.4, z), (s * .9, 2.4, z)], .02)
-    for z in (-1, 0, 1): bushing(h, -.45, z, 2.7, tall)
-    for z in (-.6, 0, .6): bushing(h, .5, z, 2.7, 3.5, .02)
+    for x in (-.7, 0, .7): bushing(h, x, 0, 2.7, tall); bushing(h, x * .8, 1.1, 2.7, 3.5, .02)
     h.drum((-.2, 3.2, -1.75), (.9, 3.2, -1.75), .28, .02, 0)
 
 def breaker(h, w, l, tall):

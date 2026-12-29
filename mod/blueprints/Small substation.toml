@@ -1,0 +1,1923 @@
+format = 1
+
+[[piece]]
+id = 1
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 2
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 3
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 4
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 5
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 6
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 7
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 8
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 9
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 10
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 11
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 12
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 13
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 14
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 15
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 16
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 17
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 18
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 19
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 20
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 21
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 22
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 23
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 24
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 25
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 26
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 27
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 28
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 29
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 30
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 31
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 32
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 33
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 34
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 35
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 36
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 37
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 38
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 39
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 40
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 41
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 42
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 43
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 44
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 45
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 46
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 47
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 48
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 49
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 50
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 51
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 52
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 53
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 54
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 55
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 56
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 57
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 58
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 59
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 60
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 61
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 62
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 63
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 64
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 65
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 66
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 67
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 68
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 69
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 70
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 71
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 72
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 73
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 74
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 75
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 76
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 77
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 78
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 79
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 80
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 81
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 82
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 83
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 84
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 85
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 86
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 87
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 88
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 89
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 90
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 91
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 92
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 93
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 94
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 95
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 96
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 97
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 98
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 99
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 100
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 101
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 102
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 103
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 104
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 105
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 106
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 107
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 108
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 109
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 110
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 111
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-13.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 112
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-10.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 113
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-7.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 114
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-4.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 115
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [-1.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 116
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [1.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 117
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [4.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 118
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [7.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 119
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [10.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 120
+type = "site.gravel"
+layer = "site"
+state = "planned"
+at = [13.5, 0, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 121
+type = "station.deadend"
+layer = "power"
+state = "planned"
+at = [0, 0.15, -12]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 122
+type = "station.disconnect"
+layer = "power"
+state = "planned"
+at = [0, 0.15, -5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 123
+type = "station.breaker"
+layer = "power"
+state = "planned"
+at = [0, 0.15, 0]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 124
+type = "station.transformer"
+layer = "power"
+state = "planned"
+at = [0, 0.15, 6]
+yaw = 0
+ends = []
+plan = ""
+x.name = "T1"
+x.over = 0
+
+[[piece]]
+id = 125
+type = "station.breaker"
+layer = "power"
+state = "planned"
+at = [0, 0.15, 12]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 126
+type = "station.control"
+layer = "power"
+state = "planned"
+at = [-10, 0.15, 4]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 127
+type = "station.bus"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [121, 122]
+plan = ""
+
+[[piece]]
+id = 128
+type = "station.bus"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [122, 123]
+plan = ""
+
+[[piece]]
+id = 129
+type = "station.bus"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [123, 124]
+plan = ""
+
+[[piece]]
+id = 130
+type = "station.bus"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [124, 125]
+plan = ""
+
+[[piece]]
+id = 131
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-13.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 132
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-13.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 133
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-10.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 134
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-10.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 135
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-7.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 136
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-7.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 137
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-4.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 138
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-4.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 139
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-1.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 140
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-1.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 141
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [1.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 142
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [1.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 143
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [4.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 144
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [4.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 145
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [7.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 146
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [10.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 147
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [13.5, 0.15, -18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 148
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 149
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 150
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 151
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 152
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 153
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 154
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 155
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 156
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 157
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 158
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 159
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, -1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 160
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 161
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 1.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 162
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 163
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 4.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 164
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 165
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 7.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 166
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 167
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 10.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 168
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 169
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 13.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 170
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [-15, 0.15, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 171
+type = "site.fence"
+layer = "site"
+state = "planned"
+at = [15, 0.15, 16.5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 172
+type = "site.gate"
+layer = "site"
+state = "planned"
+at = [10.5, 0.15, 18]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 173
+type = "power.pole"
+layer = "power"
+state = "planned"
+at = [0, 0, 24]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 174
+type = "power.line"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [125, 173]
+plan = ""
+
+[[piece]]
+id = 175
+type = "power.cable"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [124, 126]
+plan = ""
+x.y = [-0.6, -0.6]
+x.under = [-0.6, -0.6]

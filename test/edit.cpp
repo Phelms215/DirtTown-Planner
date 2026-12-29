@@ -67,6 +67,13 @@ int main() {
         double pads = 0; for (const auto& [i, q] : there.All()) { CHECK(!q.more.Find("over") && !q.more.Find("under")); if (q.type == pad.type) pads = std::max(pads, std::fabs(q.at[1])); if (q.type == "power.pole") CHECK(Near(q.at[1], 0)); if (q.type == POINT) CHECK(Near(q.at[1], -1.5)); if (q.type == m.type) CHECK(Near(q.more.Numbers("y")[0], -1.5) && Near(q.more.Numbers("y")[1], -1.5)); } CHECK(pads < .2);
         Pieces high; CHECK(high.Paste(text2, 5, 40, 5, 0, "", nullptr, &why)); for (const auto& [i, q] : high.All()) CHECK(!q.more.Find("over") && !q.more.Find("under"));
     }
+    {   // what stands on a pad stands on the pad, on a slope as well: placed, moved, raised and pasted
+        Pieces all; Pen p{ all, c, slope, "" }; const Thing &gr = K("site.gravel"), &tr = K("station.transformer"), &pad = K("concrete.slab.pad"); StandPad(p, gr, Fill(gr, { 0, 0 }, { 24, 24 }, all, .1)); const double top = all.All().begin()->second.at[1] + gr.h;
+        const uint32_t t1 = Stand(p, tr, { 4, 4, 0 }), t2 = Stand(p, tr, { 20, 20, 0 }); CHECK(Near(all.Get(t1)->at[1], top) && Near(all.Get(t2)->at[1], top)); StandPad(p, pad, { { 10.5, 10.5, 0 } }); uint32_t slab = 0; std::vector<uint32_t> ids, gravel; for (const auto& [i, q] : all.All()) { ids.push_back(i); if (q.type == pad.type) slab = i; if (q.type == gr.type) gravel.push_back(i); } CHECK(Near(all.Get(slab)->at[1], top));
+        Sink(p, gravel, .4); CHECK(Near(all.Get(t1)->at[1], top + .4) && Near(all.Get(slab)->at[1], top + .4) && Near(all.Get(gravel[0])->at[1] + gr.h, top + .4)); Sink(p, gravel, -.4);
+        Shift(p, ids, 30, 0, 1.57079633f); const double now = all.Get(gravel[0])->at[1] + gr.h; CHECK(std::fabs(now - top - 3) < .01 && Near(all.Get(t1)->at[1], now) && Near(all.Get(t2)->at[1], now) && Near(all.Get(slab)->at[1], now));
+        const std::string text2 = Print(p, ids, 40, 10); std::vector<uint32_t> out; all.Clear(); CHECK(all.Paste(text2, 200, NAN, 0, .5f, "", &out, &why)); Rest(p, out); double g2 = NAN; for (const auto& [i, q] : all.All()) if (q.type == gr.type) g2 = q.at[1] + gr.h; for (const auto& [i, q] : all.All()) if (q.type == tr.type) CHECK(Near(q.at[1], g2));
+    }
     {   // what was built goes with the game's save
         Pieces all; Pen p{ all, c, flat, "" }; const uint32_t a = Stand(p, K("power.pole"), { 0, 0, 0 }), b = Stand(p, K("power.pole"), { 40, 0, 0 }); all.Turn(a, State::built); all.Settle(); all.Turn(b, State::built); all.Turn(a, State::damaged);
         Pieces again; CHECK(again.Load(all.Save(), &why)); CHECK(again.Revert() == 2 && again.Get(a)->state == State::built && again.Get(b)->state == State::planned); CHECK(again.Revert() == 0);

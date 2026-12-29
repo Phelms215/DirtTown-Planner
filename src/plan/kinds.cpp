@@ -23,7 +23,7 @@ bool Catalog::Tell(Thing t, std::string* why) {
     if (!Id(t.type)) return no("needs a type: letters, numbers, dots and dashes, under 48 of them");
     if (t.title.empty()) return no("needs a title");
     if (!Id(t.layer) || t.layer.size() >= 24) return no("needs a layer, under 24 letters");
-    for (double v : { t.w, t.l, t.h, t.reach, t.depth, t.high, t.grade, t.fall, t.step, t.apart }) if (!std::isfinite(v) || v < 0 || v > 1000) return no("has a size that is below 0, over 1000 or not a number");
+    for (double v : { t.w, t.l, t.h, t.reach, t.depth, t.high, t.grade, t.fall, t.step, t.apart, t.hang }) if (!std::isfinite(v) || v < 0 || v > 1000) return no("has a size that is below 0, over 1000 or not a number");
     if (t.shape == Shape::thing && (t.w <= 0 || t.l <= 0)) return no("needs a width and a length");
     if (t.shape != Shape::thing && t.w <= 0) return no("needs a width");
     if (t.depth > 0 && t.high > 0) return no("cannot be buried and hang in the air");
@@ -46,7 +46,7 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         if (shape != "thing" && shape != "line" && shape != "road") { bad(k.type + ": shape is \"thing\", \"line\" or \"road\""); continue; }
         const std::vector<double> size = t->Numbers("size"); if (size.size() != 3) { bad(k.type + ": needs size = [wide, long, high]"); continue; }
         k.w = size[0]; k.l = size[1]; k.h = size[2]; k.free = t->Flag("free"); k.hidden = t->Flag("hidden");
-        k.reach = t->Number("reach"); k.depth = t->Number("depth"); k.high = t->Number("high"); k.grade = t->Number("grade"); k.fall = t->Number("fall"); k.step = t->Number("step"); k.wires = (int)std::clamp(t->Number("wires", 1), 1., 12.); k.apart = t->Number("apart");
+        k.reach = t->Number("reach"); k.depth = t->Number("depth"); k.high = t->Number("high"); k.grade = t->Number("grade"); k.fall = t->Number("fall"); k.step = t->Number("step"); k.wires = (int)std::clamp(t->Number("wires", 1), 1., 12.); k.apart = t->Number("apart"); k.hang = t->Number("hang");
         bool ok = true; for (const std::string& s : t->Texts("needs")) { Use u; if (ReadUse(s, &u)) k.uses.push_back(u); else { bad(k.type + ": \"" + s + "\" in needs should read \"item amount\" or \"item amount m\""); ok = false; } }
         if (ok && !Tell(k, &why)) bad(why);
     }
@@ -66,6 +66,8 @@ const Layer& Catalog::LayerOf(const std::string& id) {
 std::string Catalog::Title(const std::string& item) const { const auto i = items.find(item); return i == items.end() ? item : i->second.title; }
 double Catalog::Price(const std::string& item) const { const auto i = items.find(item); return i == items.end() ? -1 : i->second.price; }
 
+bool Joins(const std::string& ends, const std::string& type) { std::istringstream in(ends); std::string one; while (in >> one) if (type.rfind(one, 0) == 0) return true; return false; }
+double Hang(const Thing& line, const Thing* on) { return on && on->hang > 0 ? on->hang : line.high; }
 double Length(const Piece& p, const Pieces& all) {
     if (p.ends.size() != 2) return 0;
     const auto a = all.All().find(p.ends[0]), b = all.All().find(p.ends[1]); if (a == all.All().end() || b == all.All().end()) return 0;

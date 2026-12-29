@@ -52,18 +52,19 @@ static double Ground(double x, double z, double otherwise) { const double y = ho
 static void Wires(const Thing& t, const Piece& a, const Piece& b, int bar) {
     const double dx = b.at[0] - a.at[0], dz = b.at[2] - a.at[2], m = std::max(.1, std::hypot(dx, dz)), nx = dz / m, nz = -dx / m, low = m * m * .0004;      // 1 m of sag on 50 m
     auto side = [&](const Piece& p) { double x = std::cos(p.yaw), z = -std::sin(p.yaw); const double d = x * nx + z * nz; return d < 0 ? V{ -x, 0, -z } : V{ x, 0, z }; }; const V sa = side(a), sb = side(b);      // along the crossarm, on the same side at both ends
+    const Thing *ka = host::KindOf(a), *kb = host::KindOf(b); const double ha = plan::Hang(t, ka), hb = plan::Hang(t, kb), ra = ka && ka->apart > 0 ? ka->apart : t.apart, rb = kb && kb->apart > 0 ? kb->apart : t.apart;
     for (int w = 0; w < t.wires; w++) {
-        const double o = (w - (t.wires - 1) / 2.) * t.apart; const V p{ a.at[0] + sa.x * o, a.at[1] + t.high, a.at[2] + sa.z * o }, q{ b.at[0] + sb.x * o, b.at[1] + t.high, b.at[2] + sb.z * o }; V was = p;
+        const double o = w - (t.wires - 1) / 2.; const V p{ a.at[0] + sa.x * o * ra, a.at[1] + ha, a.at[2] + sa.z * o * ra }, q{ b.at[0] + sb.x * o * rb, b.at[1] + hb, b.at[2] + sb.z * o * rb }; V was = p;
         const int n = std::clamp((int)(m / 8), 2, 14); for (int i = 1; i <= n; i++) { const double s = (double)i / n; const V now{ p.x + (q.x - p.x) * s, p.y + (q.y - p.y) * s - 4 * low * s * (1 - s), p.z + (q.z - p.z) * s }; Bar(bar, was, now, std::clamp(Away(now.x, now.z) / 60, 1., 4.) * std::max(.02, t.w / 2)); was = now; }
     }
 }
 static void Pipe(const Thing& t, const Piece& l, const Piece& a, const Piece& b, int bar) {
     const double y0 = plan::LineEnd(host::pieces, t, l, 0), y1 = plan::LineEnd(host::pieces, t, l, 1), m = std::hypot(b.at[0] - a.at[0], b.at[2] - a.at[2]);
     Bar(bar, { a.at[0], y0, a.at[2] }, { b.at[0], y1, b.at[2] }, std::max(.03, t.w / 2));      // the pipe itself: one sees it when the trench is open
-    const int n = std::clamp((int)std::ceil(m / 3), 1, 300); double x = a.at[0], z = a.at[2], y = Ground(x, z, y0);      // and its mark on the ground, dashed
+    const int n = std::clamp((int)std::ceil(m / 3), 1, 300); double x = a.at[0], z = a.at[2], y = Ground(x, z, y0);      // and its mark over it, dashed, above the grass
     for (int i = 1; i <= n; i++) {
         const double s = (double)i / n, nx = a.at[0] + (b.at[0] - a.at[0]) * s, nz = a.at[2] + (b.at[2] - a.at[2]) * s, ny = Ground(nx, nz, y0);
-        if (Away(nx, nz) < NEAR_) { Bar(bar, { x, y + .05, z }, { x + (nx - x) * .7, y + .05 + (ny - y) * .7, z + (nz - z) * .7 }, .03); if (i % 5 == 0 || i == n) Bar(bar, { nx, ny, nz }, { nx, ny + .5, nz }, .015); }
+        if (Away(nx, nz) < NEAR_) { Bar(bar, { x, y + .4, z }, { x + (nx - x) * .7, y + .4 + (ny - y) * .7, z + (nz - z) * .7 }, .035); if (i % 5 == 0 || i == n) Bar(bar, { nx, ny, nz }, { nx, ny + .9, nz }, .02); }
         x = nx; y = ny; z = nz;
     }
 }

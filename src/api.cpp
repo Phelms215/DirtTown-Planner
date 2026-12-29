@@ -13,7 +13,7 @@ static int ApiTell(const PlanKind* k) { std::string why; if (!k) return 0; if (T
 static int ApiKinds(PlanKind* out, int most) {
     const auto& all = kinds.All(); if (out) for (int i = 0; i < std::min(most, (int)all.size()); i++) {
         const plan::Thing& t = all[(size_t)i]; PlanKind& k = out[i]; k = {}; k.type = t.type.c_str(); k.title = t.title.c_str(); k.about = t.about.c_str(); k.layer = t.layer.c_str(); k.shape = (int)t.shape; k.flags = (t.free ? PLAN_FREE : 0) | (t.hidden ? PLAN_HIDDEN : 0);
-        k.w = (float)t.w; k.l = (float)t.l; k.h = (float)t.h; k.reach = (float)t.reach; k.depth = (float)t.depth; k.high = (float)t.high; k.grade = (float)t.grade; k.fall = (float)t.fall; k.step = (float)t.step; k.wires = t.wires; k.apart = (float)t.apart; k.ends = t.ends.c_str(); k.link = t.link.c_str(); k.model = t.model.c_str();
+        k.w = (float)t.w; k.l = (float)t.l; k.h = (float)t.h; k.reach = (float)t.reach; k.depth = (float)t.depth; k.high = (float)t.high; k.grade = (float)t.grade; k.fall = (float)t.fall; k.step = (float)t.step; k.wires = t.wires; k.apart = (float)t.apart; k.hang = (float)t.hang; k.ends = t.ends.c_str(); k.link = t.link.c_str(); k.model = t.model.c_str();
     }
     return (int)all.size();
 }

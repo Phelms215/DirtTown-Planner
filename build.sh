@@ -20,7 +20,7 @@ cl %FLAGS% /W4 /Isdk /Foe\ sdk\example\example.cpp /LD /Fe:planner_example.dll /
 B
 sed -i 's/$/\r/' "$W/b.bat"; (cd "$W" && cmd.exe /c b.bat) || { echo "the build failed"; exit 1; }
 rm -rf build; mkdir -p build/planner build/planner_example
-cp "$W/planner.dll" mod/* LICENSE THIRD_PARTY.md build/planner/ 2>/dev/null || true; mkdir -p build/planner/models; python3 tools/models.py build/planner/models
+cp -r "$W/planner.dll" mod/* LICENSE THIRD_PARTY.md build/planner/; mkdir -p build/planner/models; python3 tools/models.py build/planner/models
 cp "$W/planner_example.dll" sdk/example/*.toml build/planner_example/; [ -d sdk/example/blueprints ] && cp -r sdk/example/blueprints build/planner_example/
 rm -rf "$W"; echo "built build/planner"
 if [ "$1" = install ]; then : "${DIRT_TOWN:?set DIRT_TOWN to the folder of the game}"; mkdir -p "$DIRT_TOWN/mods/planner"; cp -r build/planner/* "$DIRT_TOWN/mods/planner/"; echo "installed into the game"; fi

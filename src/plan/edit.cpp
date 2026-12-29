@@ -7,7 +7,7 @@
 namespace plan {
 uint32_t Stand(Pen& p, const Thing& t, const Spot& s) {
     for (const auto& [id, o] : p.all.All()) if (o.type == t.type && std::hypot(o.at[0] - s.x, o.at[2] - s.z) < .1) return id;
-    Piece n; n.type = t.type; n.layer = t.layer; n.plan = p.drawing; n.at[0] = s.x; n.at[1] = Height(t, s, p.ground); n.at[2] = s.z; n.yaw = s.yaw;
+    Piece n; n.type = t.type; n.layer = t.layer; n.plan = p.drawing; n.at[0] = s.x; n.at[1] = Foot(t, s, p.all, p.kinds, p.ground); n.at[2] = s.z; n.yaw = s.yaw;
     return p.all.Add(n);
 }
 uint32_t String(Pen& p, const Thing& line, uint32_t a, uint32_t b, std::string* why) {
@@ -74,13 +74,17 @@ float TurnStep(const Pen& p, const std::vector<uint32_t>& ids) {
     return .26179939f;
 }
 void Shift(Pen& p, const std::vector<uint32_t>& ids, double dx, double dz, float turn) {
-    const Dot m = Middle(p.all, ids); const double s = std::sin(turn), c = std::cos(turn); std::map<uint32_t, double> rose; std::vector<uint32_t> flat; double sum = 0;
-    for (uint32_t i : Standing(p.all, ids)) if (Piece* q = p.all.Edit(i)) {
-        const Thing* t = p.kinds.Find(q->type); const bool low = t && Flat(*t), point = !t; auto At = [&] { return point || low ? p.ground(q->at[0], q->at[2]) : Height(*t, { q->at[0], q->at[2], q->yaw }, p.ground); };
-        const double px = q->at[0] - m.x, pz = q->at[2] - m.z, g0 = At(); q->at[0] = m.x + px * c + pz * s + dx; q->at[2] = m.z - px * s + pz * c + dz; q->yaw = std::remainder(q->yaw + turn, 6.2831853f);
-        const double g1 = At(), up = std::isfinite(g0) && std::isfinite(g1) ? g1 - g0 : 0; if (low) { flat.push_back(i); sum += up; } else { q->at[1] += up; rose[i] = up; }
+    const Dot m = Middle(p.all, ids); const double s = std::sin(turn), c = std::cos(turn); std::map<uint32_t, double> rose, was; std::vector<uint32_t> flat; double sum = 0; int lowest = 0; const std::set<uint32_t> what = Standing(p.all, ids);
+    // how high the ground, or the pad below it, is where a piece stands
+    auto At = [&](const Piece& q) { const Thing* t = p.kinds.Find(q.type); return !t || (Flat(*t) && !PadUnder(*t, q.at[0], q.at[2], p.all, p.kinds, q.id)) ? p.ground(q.at[0], q.at[2]) : Foot(*t, { q.at[0], q.at[2], q.yaw }, p.all, p.kinds, p.ground, q.id); };
+    for (uint32_t i : what) if (const Piece* q = p.all.Get(i)) was[i] = At(*q);
+    for (const auto& [i, g] : was) { Piece* q = p.all.Edit(i); const double px = q->at[0] - m.x, pz = q->at[2] - m.z; q->at[0] = m.x + px * c + pz * s + dx; q->at[2] = m.z - px * s + pz * c + dz; q->yaw = std::remainder(q->yaw + turn, 6.2831853f); }
+    for (const auto& [i, g] : was) if (const Piece* q = p.all.Get(i)) if (const Thing* t = p.kinds.Find(q->type); t && Flat(*t)) {
+        const Piece* below = PadUnder(*t, q->at[0], q->at[2], p.all, p.kinds, i); flat.push_back(i); if (below && was.count(below->id)) continue;      // a slab goes with the gravel below it
+        const double now = At(*q); sum += std::isfinite(g) && std::isfinite(now) ? now - g : 0; lowest++;
     }
-    for (uint32_t i : flat) p.all.Edit(i)->at[1] += rose[i] = sum / (double)flat.size();      // a pad stays level
+    for (uint32_t i : flat) p.all.Edit(i)->at[1] += rose[i] = sum / std::max(1, lowest);      // a pad stays level, and comes first: the rest may stand on it
+    for (const auto& [i, g] : was) if (!rose.count(i)) { Piece* q = p.all.Edit(i); const double now = At(*q); q->at[1] += rose[i] = std::isfinite(g) && std::isfinite(now) ? now - g : 0; }
     std::vector<std::pair<uint32_t, Array>> deep;
     for (const auto& [id, l] : p.all.All()) if (l.ends.size() == 2 && (rose.count(l.ends[0]) || rose.count(l.ends[1]))) if (const std::vector<double> y = l.more.Numbers("y"); y.size() == 2) deep.push_back({ id, Array{ y[0] + (rose.count(l.ends[0]) ? rose[l.ends[0]] : 0), y[1] + (rose.count(l.ends[1]) ? rose[l.ends[1]] : 0) } });
     for (const auto& [id, y] : deep) p.all.Edit(id)->more.Set("y", y);
@@ -89,7 +93,7 @@ std::string Print(const Pen& p, const std::vector<uint32_t>& ids, double x, doub
     Pieces all = p.all; std::set<uint32_t> in = Standing(all, ids); in.insert(ids.begin(), ids.end());
     for (uint32_t i : in) if (Piece* q = all.Edit(i)) {
         const Thing* t = p.kinds.Find(q->type);
-        if (q->ends.empty()) { const double g = !t || Flat(*t) ? p.ground(q->at[0], q->at[2]) : Height(*t, { q->at[0], q->at[2], q->yaw }, p.ground); if (std::isfinite(g)) q->more.Set("over", q->at[1] - g); continue; }
+        if (q->ends.empty()) { const double g = !t || Flat(*t) ? p.ground(q->at[0], q->at[2]) : Foot(*t, { q->at[0], q->at[2], q->yaw }, p.all, p.kinds, p.ground, i); if (std::isfinite(g)) q->more.Set("over", q->at[1] - g); continue; }
         if (!t || t->depth <= 0) continue;
         double d[2]; for (int e = 0; e < 2; e++) { const Piece* o = all.Get(q->ends[(size_t)e]); d[e] = LineEnd(p.all, *t, *q, e) - (o ? p.ground(o->at[0], o->at[2]) : NAN); }
         if (std::isfinite(d[0] + d[1])) q->more.Set("under", Array{ d[0], d[1] });
@@ -97,12 +101,13 @@ std::string Print(const Pen& p, const std::vector<uint32_t>& ids, double x, doub
     return all.Copy(ids, x, z);
 }
 void Rest(Pen& p, const std::vector<uint32_t>& ids) {
-    std::vector<uint32_t> flat; double sum = 0;
-    for (uint32_t i : ids) if (Piece* q = p.all.Edit(i); q && q->ends.empty()) {
-        const Thing* t = p.kinds.Find(q->type); const double over = q->more.Number("over", 0), g = p.ground(q->at[0], q->at[2]); q->more.Drop("over");
-        if (t && Flat(*t)) { flat.push_back(i); sum += (std::isfinite(g) ? g : 0) + over - q->at[1]; } else q->at[1] = (t ? Height(*t, { q->at[0], q->at[2], q->yaw }, p.ground) : std::isfinite(g) ? g : 0) + over;
-    }
+    std::vector<uint32_t> flat; double sum = 0; auto Pad = [&](const Piece& q) { const Thing* t = p.kinds.Find(q.type); return t && Flat(*t); };
+    for (uint32_t i : ids) if (Piece* q = p.all.Edit(i); q && q->ends.empty() && Pad(*q)) { const double g = p.ground(q->at[0], q->at[2]); sum += (std::isfinite(g) ? g : 0) + q->more.Number("over", 0) - q->at[1]; q->more.Drop("over"); flat.push_back(i); }
     for (uint32_t i : flat) p.all.Edit(i)->at[1] += sum / (double)flat.size();
+    for (uint32_t i : ids) if (Piece* q = p.all.Edit(i); q && q->ends.empty() && !Pad(*q)) {      // these may stand on the pads
+        const Thing* t = p.kinds.Find(q->type); const double over = q->more.Number("over", 0), g = p.ground(q->at[0], q->at[2]); q->more.Drop("over");
+        q->at[1] = (t ? Foot(*t, { q->at[0], q->at[2], q->yaw }, p.all, p.kinds, p.ground, i) : std::isfinite(g) ? g : 0) + over;
+    }
     for (uint32_t i : ids) if (Piece* q = p.all.Edit(i); q && q->ends.size() == 2) {
         const Thing* t = p.kinds.Find(q->type); const std::vector<double> under = q->more.Numbers("under"); q->more.Drop("under"); if (!t || t->depth <= 0) continue;
         double y[2]; for (int e = 0; e < 2; e++) { const Piece* o = p.all.Get(q->ends[(size_t)e]); const double g = o ? p.ground(o->at[0], o->at[2]) : 0; y[e] = (std::isfinite(g) ? g : 0) + (under.size() == 2 ? under[(size_t)e] : -t->depth); }
@@ -112,6 +117,7 @@ void Rest(Pen& p, const std::vector<uint32_t>& ids) {
 int StandPad(Pen& p, const Thing& t, const std::vector<Spot>& spots) {
     double y = 0; bool found = false; int n = 0;
     for (const auto& [id, o] : p.all.All()) if (!found && o.type == t.type) for (const Spot& s : spots) if (std::hypot(o.at[0] - s.x, o.at[2] - s.z) < t.w * 1.05) { y = o.at[1]; found = true; break; }
+    if (!found && !spots.empty()) if (const Piece* below = PadUnder(t, spots[0].x, spots[0].z, p.all, p.kinds)) { y = below->at[1] + p.kinds.Find(below->type)->h; found = true; }      // a slab on gravel
     if (!found) { double sum = 0; int m = 0; for (const Spot& s : spots) for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) if (const double g = p.ground(s.x + i * t.w / 3, s.z + j * t.l / 3); std::isfinite(g)) { sum += g; m++; } if (m) y = sum / m; }
     for (const Spot& s : spots) { const size_t had = p.all.All().size(); const uint32_t id = Stand(p, t, s); n += id != 0; if (p.all.All().size() > had) p.all.Edit(id)->at[1] = y; }
     return n;
@@ -119,7 +125,10 @@ int StandPad(Pen& p, const Thing& t, const std::vector<Spot>& spots) {
 void Sink(Pen& p, const std::vector<uint32_t>& ids, double up) {
     std::set<uint32_t> move; const std::set<uint32_t> own(ids.begin(), ids.end());
     for (uint32_t i : ids) if (const Piece* q = p.all.Get(i)) {
-        if (q->ends.empty()) { move.insert(i); continue; }
+        if (q->ends.empty()) {                                     // what stands on a pad goes up and down with it
+            move.insert(i); if (const Thing* t = p.kinds.Find(q->type); t && Flat(*t)) for (const auto& [id, o] : p.all.All()) if (id != i && o.ends.empty()) if (const Thing* k = p.kinds.Find(o.type)) if (PadUnder(*k, o.at[0], o.at[2], p.all, p.kinds, id) == q && std::fabs(o.at[1] - q->at[1] - t->h) < .05) move.insert(id);
+            continue;
+        }
         const Thing* t = p.kinds.Find(q->type); if (!t || (t->shape != Shape::road && t->depth <= 0)) continue;
         for (uint32_t e : q->ends) if (const Piece* o = p.all.Get(e); o && o->type == POINT) move.insert(e);
     }

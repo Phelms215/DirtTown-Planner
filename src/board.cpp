@@ -104,7 +104,7 @@ static void Work() {
 static uint32_t Under(const View& v, ImVec2 m, const std::string& ends) {      // the piece at the mouse: what stands before what lies. ends: only of types that start so
     const double x = v.X(m.x), z = v.Z(m.y); uint32_t at = 0; double best = 1e9;
     for (const auto& [id, p] : pieces.All()) {
-        const Thing* t = host::KindOf(p); if (!t || !host::Shown(p) || (!ends.empty() && p.type.rfind(ends, 0) != 0)) continue; double d;
+        const Thing* t = host::KindOf(p); if (!t || !host::Shown(p) || (!ends.empty() && !plan::Joins(ends, p.type))) continue; double d;
         if (p.ends.size() == 2) {
             const Piece *a = pieces.Get(p.ends[0]), *b = pieces.Get(p.ends[1]); if (!a || !b) continue;
             const double ux = b->at[0] - a->at[0], uz = b->at[2] - a->at[2], q = std::clamp(((x - a->at[0]) * ux + (z - a->at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.), off = std::hypot(x - a->at[0] - ux * q, z - a->at[2] - uz * q) * zoom, wide = t->shape == Shape::road ? t->w / 2 * zoom : 6;
@@ -144,7 +144,7 @@ static std::string Level() {
     double lo = 1e9, hi = -1e9; int pipes = 0, roads = 0, things = 0; char s[80];
     for (uint32_t id : picked) if (const Piece* p = pieces.Get(id)) if (const Thing* t = host::KindOf(*p)) {
         if (p->ends.empty() && plan::Flat(*t)) { roads++; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { const double a = i * t->w / 2, b = j * t->l / 2, c = std::cos(p->yaw), n = std::sin(p->yaw), y = p->at[1] - host::ground(p->at[0] + a * c + b * n, p->at[2] - a * n + b * c); if (std::isfinite(y)) { lo = std::min(lo, y); hi = std::max(hi, y); } } continue; }
-        if (p->ends.empty()) { const double y = p->at[1] - plan::Height(*t, { p->at[0], p->at[2], p->yaw }, host::ground); lo = std::min(lo, y); hi = std::max(hi, y); things++; continue; }
+        if (p->ends.empty()) { const double y = p->at[1] - plan::Foot(*t, { p->at[0], p->at[2], p->yaw }, pieces, kinds, host::ground, id); lo = std::min(lo, y); hi = std::max(hi, y); things++; continue; }
         const Piece *a = pieces.Get(p->ends[0]), *b = pieces.Get(p->ends[1]); if (!a || !b || (t->shape != Shape::road && t->depth <= 0)) continue;
         (t->shape == Shape::road ? roads : pipes)++; const double ya = t->shape == Shape::road ? a->at[1] : plan::LineEnd(pieces, *t, *p, 0), yb = t->shape == Shape::road ? b->at[1] : plan::LineEnd(pieces, *t, *p, 1);
         for (double q : { 0., .25, .5, .75, 1. }) if (const double y = ya + (yb - ya) * q - host::ground(a->at[0] + (b->at[0] - a->at[0]) * q, a->at[2] + (b->at[2] - a->at[2]) * q); std::isfinite(y)) { lo = std::min(lo, y); hi = std::max(hi, y); }
@@ -211,7 +211,7 @@ static void Map(ImVec2 size) {
     } else if (strings) {                                          // a wire: click one end, then the next, and on from there
         if (const Piece* f = pieces.Get(from)) { const double m = std::hypot(f->at[0] - mx, f->at[2] - mz); const bool far_ = t->reach > 0 && m > t->reach; dl->AddLine(v.To(f->at[0], f->at[2]), io.MousePos, far_ ? paper::kRed : Color(t->layer), 2); if (far_) snprintf(tip, sizeof tip, "%.0f m. The most is %.0f m", m, t->reach); else snprintf(tip, sizeof tip, "%.0f m. Click the next one. Right click to finish", m); }
         else snprintf(tip, sizeof tip, "Click the one it starts at");
-        if (at) if (const Piece* p = pieces.Get(at)) dl->AddCircle(v.To(p->at[0], p->at[2]), 11, paper::kRed, 0, 2.5f);
+        for (const auto& [id, p] : pieces.All()) if (p.ends.empty() && host::Shown(p) && plan::Joins(t->ends, p.type)) dl->AddCircle(v.To(p.at[0], p.at[2]), id == at ? 11.f : 8.f, id == at ? paper::kRed : paper::kInk, 0, id == at ? 2.5f : 1.5f);      // all it can go to
         if (down && at) { if (from && from != at) { std::string why; const uint32_t a = from; bool ok = false; Edit([&] { plan::Pen p = host::Pen(); ok = plan::String(p, *t, a, at, &why) != 0; }); if (!ok && !why.empty()) host::ml->Toast(why.c_str()); if (ok || why.empty()) from = at; } else from = at; }
         if (right) { if (from) from = 0; else Take(SELECT); }
     } else if (t) {                                                // something that stands
@@ -358,7 +358,7 @@ static void Lists() {
     if (files.empty()) paper::Note("Select some pieces and save them as a blueprint, to use again on any map.");
     for (const host::Print& f : files) {
         ImGui::PushID(f.file.c_str()); const bool on = tool == PASTE && print == f.file;
-        if (Pick("b", f.from.empty() ? f.name : f.name + " (" + f.from + ")", on, 0, 0, nullptr)) { std::string text, why; FILE* in = nullptr; const std::u8string u(f.file.begin(), f.file.end()); _wfopen_s(&in, std::filesystem::path(u).c_str(), L"rb"); if (in) { char q[4096]; size_t n; while ((n = fread(q, 1, sizeof q, in)) > 0) text.append(q, n); fclose(in); } if (plan::Pieces::Read(text, &print_parts, &why) && !print_parts.empty()) { print_text = text; Take(PASTE); print = f.file; picked.clear(); } else host::ml->Toast("That blueprint cannot be read"); }
+        if (Pick("b", f.from.empty() || f.from == host::MOD ? f.name : f.name + " (" + f.from + ")", on, 0, 0, nullptr)) { std::string text, why; FILE* in = nullptr; const std::u8string u(f.file.begin(), f.file.end()); _wfopen_s(&in, std::filesystem::path(u).c_str(), L"rb"); if (in) { char q[4096]; size_t n; while ((n = fread(q, 1, sizeof q, in)) > 0) text.append(q, n); fclose(in); } if (plan::Pieces::Read(text, &print_parts, &why) && !print_parts.empty()) { print_text = text; Take(PASTE); print = f.file; picked.clear(); } else host::ml->Toast("That blueprint cannot be read"); }
         if (on && f.from.empty()) { if (paper::Button(sure == f.file ? "Really delete it?" : "Delete this blueprint", ImVec2(w, 0), false, paper::kCaps * .8f, 24 * k)) { if (sure == f.file) { host::Forget(f); Take(SELECT); sure.clear(); files = host::Blueprints(); ImGui::PopID(); break; } sure = f.file; } }
         ImGui::PopID();
     }

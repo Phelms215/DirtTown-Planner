@@ -51,7 +51,7 @@ bool Tell(const PlanKind& k, std::string* why) {
     t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.layer); t.ends = s(k.ends); t.link = s(k.link); t.model = s(k.model); t.from = "code";
     if (k.shape < PLAN_THING || k.shape > PLAN_ROAD) { *why = t.type + ": there is no such shape"; return false; }
     t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0;
-    t.w = k.w; t.l = k.l; t.h = k.h; t.reach = k.reach; t.depth = k.depth; t.high = k.high; t.grade = k.grade; t.fall = k.fall; t.step = k.step; t.wires = std::clamp(k.wires, 1, 12); t.apart = k.apart;
+    t.w = k.w; t.l = k.l; t.h = k.h; t.reach = k.reach; t.depth = k.depth; t.high = k.high; t.grade = k.grade; t.fall = k.fall; t.step = k.step; t.wires = std::clamp(k.wires, 1, 12); t.apart = k.apart; t.hang = k.hang;
     if (k.needs) t.asks = [fn = k.needs, type = t.type](const plan::Piece& p) {
         PlanPiece q; Fill(p, &q); PlanNeed n[32] = {}; const int c = AskNeeds(fn, &q, n, 32); std::vector<plan::Need> v;
         for (int i = 0; i < std::min(c, 32); i++) { n[i].item[sizeof n[i].item - 1] = 0; if (std::isfinite(n[i].amount) && n[i].amount > 0) v.push_back({ n[i].item, n[i].amount }); }
@@ -71,7 +71,7 @@ double Price(const std::string& item) { if (price_from) if (const double p = Ask
 std::vector<Line> Materials(const std::string& of) {
     std::map<std::string, double> sum; for (const auto& [id, p] : pieces.All()) if (p.state != plan::State::built && (of.empty() || p.plan == of)) {
         for (const plan::Need& n : kinds.Needs(p, pieces)) sum[n.item] += n.amount;
-        if (const plan::Thing* t = kinds.Find(p.type)) { const plan::Dirt d = plan::Earth(*t, p, pieces, ground); if (d.dig > .05) sum["dig_m3"] += d.dig; if (d.fill > .05) sum["fill_m3"] += d.fill; }
+        if (const plan::Thing* t = kinds.Find(p.type); t && !(p.ends.empty() && plan::PadUnder(*t, p.at[0], p.at[2], pieces, kinds, id))) { const plan::Dirt d = plan::Earth(*t, p, pieces, ground); if (d.dig > .05) sum["dig_m3"] += d.dig; if (d.fill > .05) sum["fill_m3"] += d.fill; }
     }
     std::vector<Line> v; for (const auto& [item, n] : sum) { const double c = Price(item); v.push_back({ item, kinds.Title(item), n, c < 0 ? -1 : c * n }); }
     std::stable_sort(v.begin(), v.end(), [](const Line& a, const Line& b) { return a.cost > b.cost; }); return v;

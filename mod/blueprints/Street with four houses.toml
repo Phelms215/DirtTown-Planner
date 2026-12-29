@@ -1,0 +1,598 @@
+format = 1
+
+[[piece]]
+id = 1
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -40]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 2
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -35]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 3
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [1, 2]
+plan = ""
+
+[[piece]]
+id = 4
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -30]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 5
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [2, 4]
+plan = ""
+
+[[piece]]
+id = 6
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -25]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 7
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [4, 6]
+plan = ""
+
+[[piece]]
+id = 8
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -20]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 9
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [6, 8]
+plan = ""
+
+[[piece]]
+id = 10
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -15]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 11
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [8, 10]
+plan = ""
+
+[[piece]]
+id = 12
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -10]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 13
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [10, 12]
+plan = ""
+
+[[piece]]
+id = 14
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, -5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 15
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [12, 14]
+plan = ""
+
+[[piece]]
+id = 16
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 0]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 17
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [14, 16]
+plan = ""
+
+[[piece]]
+id = 18
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 5]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 19
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [16, 18]
+plan = ""
+
+[[piece]]
+id = 20
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 10]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 21
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [18, 20]
+plan = ""
+
+[[piece]]
+id = 22
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 15]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 23
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [20, 22]
+plan = ""
+
+[[piece]]
+id = 24
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 20]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 25
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [22, 24]
+plan = ""
+
+[[piece]]
+id = 26
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 25]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 27
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [24, 26]
+plan = ""
+
+[[piece]]
+id = 28
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 30]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 29
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [26, 28]
+plan = ""
+
+[[piece]]
+id = 30
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 35]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 31
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [28, 30]
+plan = ""
+
+[[piece]]
+id = 32
+type = "plan.point"
+layer = "roads"
+state = "planned"
+at = [0, 1.2, 40]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 33
+type = "road.asphalt.6"
+layer = "roads"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [30, 32]
+plan = ""
+
+[[piece]]
+id = 34
+type = "power.pole"
+layer = "power"
+state = "planned"
+at = [5, 1.2, -40]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 35
+type = "power.pole"
+layer = "power"
+state = "planned"
+at = [5, 1.2, 0]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 36
+type = "power.line"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [34, 35]
+plan = ""
+
+[[piece]]
+id = 37
+type = "power.pole"
+layer = "power"
+state = "planned"
+at = [5, 1.2, 40]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 38
+type = "power.line"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [35, 37]
+plan = ""
+
+[[piece]]
+id = 39
+type = "plan.point"
+layer = "water"
+state = "planned"
+at = [-5, 0, -40]
+yaw = 0
+ends = []
+plan = ""
+x.over = -1.2
+
+[[piece]]
+id = 40
+type = "plan.point"
+layer = "water"
+state = "planned"
+at = [-5, 0, 40]
+yaw = 0
+ends = []
+plan = ""
+x.over = -1.2
+
+[[piece]]
+id = 41
+type = "water.main"
+layer = "water"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [39, 40]
+plan = ""
+x.y = [0, 0]
+x.under = [-1.2, -1.2]
+
+[[piece]]
+id = 42
+type = "plan.point"
+layer = "gas"
+state = "planned"
+at = [-7, 0.29999999999999993, -40]
+yaw = 0
+ends = []
+plan = ""
+x.over = -0.9
+
+[[piece]]
+id = 43
+type = "plan.point"
+layer = "gas"
+state = "planned"
+at = [-7, 0.29999999999999993, 40]
+yaw = 0
+ends = []
+plan = ""
+x.over = -0.9
+
+[[piece]]
+id = 44
+type = "gas.main"
+layer = "gas"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [42, 43]
+plan = ""
+x.y = [0.29999999999999993, 0.29999999999999993]
+x.under = [-0.9, -0.9]
+
+[[piece]]
+id = 45
+type = "sewer.manhole"
+layer = "sewer"
+state = "planned"
+at = [0, 1.2, 38]
+yaw = 3.1415927410125732
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 46
+type = "sewer.manhole"
+layer = "sewer"
+state = "planned"
+at = [9.3073156735198839e-15, 1.2, -38]
+yaw = 3.1415927410125732
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 47
+type = "sewer.main"
+layer = "sewer"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [45, 46]
+plan = ""
+x.y = [-0.8, -1.18]
+x.under = [-2, -2.38]
+
+[[piece]]
+id = 48
+type = "building.house"
+layer = "buildings"
+state = "planned"
+at = [-20, 1.2, -20]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 49
+type = "power.drop"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [34, 48]
+plan = ""
+
+[[piece]]
+id = 50
+type = "building.house"
+layer = "buildings"
+state = "planned"
+at = [20, 1.2, -20]
+yaw = -1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 51
+type = "power.drop"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [34, 50]
+plan = ""
+
+[[piece]]
+id = 52
+type = "building.house"
+layer = "buildings"
+state = "planned"
+at = [-20, 1.2, 20]
+yaw = 1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 53
+type = "power.drop"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [35, 52]
+plan = ""
+
+[[piece]]
+id = 54
+type = "building.house"
+layer = "buildings"
+state = "planned"
+at = [20, 1.2, 20]
+yaw = -1.5707963705062866
+ends = []
+plan = ""
+x.over = 0
+
+[[piece]]
+id = 55
+type = "power.drop"
+layer = "power"
+state = "planned"
+at = [0, 0, 0]
+yaw = 0
+ends = [35, 54]
+plan = ""
+
+[[piece]]
+id = 56
+type = "water.hydrant"
+layer = "water"
+state = "planned"
+at = [-5, 1.2, 0]
+yaw = 0
+ends = []
+plan = ""
+x.over = 0

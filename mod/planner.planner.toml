@@ -83,16 +83,27 @@ needs = ["wood_pole 1", "insulator 3"]
 [[kind]]
 type = "power.line"
 title = "Power line"
-about = "Three wires between two poles. Poles can be up to 75 m apart."
+about = "Three wires between two poles, or out of a substation. Up to 75 m at a time."
 layer = "power"
 shape = "line"
 size = [0.05, 0, 0]
 reach = 75
-ends = "power.pole"
+ends = "power.pole station.breaker station.transformer"
 high = 11.8
 wires = 3
 apart = 1.05
 needs = ["power_wire_m 3 m"]
+[[kind]]
+type = "power.drop"
+title = "Power wire to a building"
+about = "From a pole over to a house, up to 40 m."
+layer = "power"
+shape = "line"
+size = [0.04, 0, 0]
+reach = 40
+ends = "power.pole building. station.control"
+high = 9.5
+needs = ["drop_wire_m 1 m"]
 [[kind]]
 type = "tower.delta"
 title = "Steel pole, 20 m"
@@ -118,12 +129,12 @@ needs = ["lattice_tower 1", "hv_insulator 3", "concrete_m3 10"]
 [[kind]]
 type = "tower.line"
 title = "High voltage line"
-about = "Heavy wires between two tall structures, up to 180 m apart."
+about = "Heavy wires between two tall structures, up to 180 m apart. Ends on a dead-end frame at a substation."
 layer = "power"
 shape = "line"
 size = [0.08, 0, 0]
 reach = 180
-ends = "tower."
+ends = "tower. station.deadend"
 high = 17
 wires = 3
 apart = 5
@@ -165,6 +176,8 @@ layer = "power"
 size = [3, 4, 4.5]
 model = "models/station.transformer.mesh"
 free = true
+apart = 0.7
+hang = 4.5
 needs = ["station_transformer 1", "concrete_m3 8"]
 [[kind]]
 type = "station.breaker"
@@ -174,6 +187,8 @@ layer = "power"
 size = [2.4, 1.6, 4]
 model = "models/station.breaker.mesh"
 free = true
+apart = 0.8
+hang = 4
 needs = ["station_breaker 1", "concrete_m3 2"]
 [[kind]]
 type = "station.disconnect"
@@ -183,6 +198,8 @@ layer = "power"
 size = [4, 1.2, 4.5]
 model = "models/station.disconnect.mesh"
 free = true
+apart = 1.4
+hang = 4.2
 needs = ["station_disconnect 1", "concrete_m3 2"]
 [[kind]]
 type = "station.deadend"
@@ -192,7 +209,22 @@ layer = "power"
 size = [10, 1, 12]
 model = "models/station.deadend.mesh"
 free = true
+apart = 2.6
+hang = 9.9
 needs = ["deadend_frame 1", "concrete_m3 6"]
+[[kind]]
+type = "station.bus"
+title = "Substation wires"
+about = "Joins what stands in a substation: frame, switch, breaker, transformer."
+layer = "power"
+shape = "line"
+size = [0.05, 0, 0]
+reach = 30
+ends = "station.deadend station.disconnect station.breaker station.transformer"
+high = 4.2
+wires = 3
+apart = 1
+needs = ["hv_wire_m 3 m"]
 [[kind]]
 type = "station.control"
 title = "Control house"
@@ -201,18 +233,19 @@ layer = "power"
 size = [4, 6, 3.2]
 model = "models/station.control.mesh"
 free = true
+hang = 3.2
 needs = ["control_house 1", "concrete_m3 5"]
 
 # ---------------------------------------------------------------- phone and data
 [[kind]]
 type = "data.line"
 title = "Fiber on poles"
-about = "Fiber hung on the same poles as the power, lower down."
+about = "Fiber hung on the same poles as the power, lower down. Goes on to a building too."
 layer = "data"
 shape = "line"
 size = [0.04, 0, 0]
 reach = 75
-ends = "power.pole"
+ends = "power.pole building. station.control"
 high = 7.2
 needs = ["fiber_m 1 m"]
 [[kind]]
@@ -401,6 +434,7 @@ layer = "buildings"
 size = [8, 6, 5]
 model = "models/building.house.mesh"
 free = true
+hang = 5
 step = 20
 [[kind]]
 type = "building.shop"
@@ -410,6 +444,7 @@ layer = "buildings"
 size = [14, 9, 5.5]
 model = "models/building.shop.mesh"
 free = true
+hang = 5.5
 step = 24
 [[kind]]
 type = "building.large"
@@ -419,6 +454,7 @@ layer = "buildings"
 size = [30, 20, 9]
 model = "models/building.large.mesh"
 free = true
+hang = 9
 
 # ---------------------------------------------------------------- site
 [[kind]]
@@ -479,6 +515,7 @@ lattice_tower = ["Lattice tower, 20 m", 24000]
 insulator = ["Insulator", 14]
 hv_insulator = ["High voltage insulator string", 380]
 power_wire_m = ["Power wire, m", 5]
+drop_wire_m = ["Wire to a building, m", 4]
 hv_wire_m = ["High voltage wire, m", 14]
 power_cable_m = ["Power cable, m", 10]
 pad_transformer = ["Pad transformer", 6800]

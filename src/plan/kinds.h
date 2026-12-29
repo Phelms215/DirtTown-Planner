@@ -11,12 +11,13 @@ namespace plan {
 enum class Shape { thing, line, road };
 struct Use { std::string item; double amount; bool per_metre; };   // "gravel_m3 1.2 m" or "wood_pole 1"
 struct Thing {
-    std::string type, title, about, layer, ends, link, model, from;      // from: the file or mod it came with
+    std::string type, title, about, layer, ends, link, model, from;      // ends: starts of the types a line may join, with spaces between. from: the file or mod it came with
     Shape shape = Shape::thing;
     bool free = false, hidden = false;
     double w = 1, l = 1, h = 1;
     double reach = 0, depth = 0, high = 0, grade = 0, fall = 0, step = 0;      // high: how far up a line hangs. fall: the least a drain must drop, rise over run
-    int wires = 1; double apart = 0;                               // a line overhead: how many side by side, and how far from one another
+    int wires = 1; double apart = 0;                               // a line overhead: how many side by side, and how far from one another. A thing: how far apart they are where they reach it
+    double hang = 0;                                               // a thing: how high up it every wire hangs. 0: each line at its own height
     std::vector<Use> uses;
     std::function<std::vector<Need>(const Piece&)> asks;           // a code mod's own answer, in place of `uses`
 };
@@ -38,5 +39,7 @@ public:
 private:
     std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items;
 };
+bool Joins(const std::string& ends, const std::string& type);
+double Hang(const Thing& line, const Thing* on);                   // how high over the foot of this thing the line hangs
 double Length(const Piece& p, const Pieces& all);                  // metres between the two pieces a line joins
 }

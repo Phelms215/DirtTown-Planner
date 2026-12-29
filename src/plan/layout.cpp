@@ -59,6 +59,15 @@ double Height(const Thing& t, const Spot& s, const Ground& g) {
     return high > -1e8 ? high : 0;
 }
 
+const Piece* PadUnder(const Thing& t, double x, double z, const Pieces& all, const Catalog& c, uint32_t self) {
+    const Piece* best = nullptr; double top = -1e9;
+    for (const auto& [id, p] : all.All()) if (id != self && p.ends.empty() && p.type != t.type) if (const Thing* o = c.Find(p.type); o && Flat(*o) && Covers(*o, p, x, z, .2) && !(Flat(t) && self && id > self) && p.at[1] + o->h > top) { top = p.at[1] + o->h; best = &p; }      // of two pads the one laid first is below
+    return best;
+}
+double Foot(const Thing& t, const Spot& s, const Pieces& all, const Catalog& c, const Ground& g, uint32_t self) {
+    const Piece* pad = PadUnder(t, s.x, s.z, all, c, self); return pad ? pad->at[1] + c.Find(pad->type)->h : Height(t, s, g);
+}
+
 // ---- roads and pipes
 static uint32_t PointAt(const Pieces& all, const std::string& layer, Dot d, double within) {
     uint32_t id = 0; for (const auto& [i, p] : all.All()) if (p.type == POINT && p.layer == layer) if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < within) { within = a; id = i; }
@@ -178,6 +187,7 @@ std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g)
     for (const Spot_& w : steep) { snprintf(s, sizeof s, "Road is too steep: %.0f%%. The most is %.0f%%", w.much * 100, w.most * 100); say(w.x, w.z); }
     for (const Spot_& w : fill) { snprintf(s, sizeof s, "Road needs up to %.1f m of fill here", w.much); say(w.x, w.z); }
     for (const Spot_& w : cut) { snprintf(s, sizeof s, "Road needs up to %.1f m of digging here", w.much); say(w.x, w.z); }
+    auto Over = [&](const Seg& e, double q) { return (e.a->at[1] + Hang(*e.t, c.Find(e.a->type))) * (1 - q) + (e.b->at[1] + Hang(*e.t, c.Find(e.b->type))) * q; };
     auto Under = [&](const Seg& e, double q) { return e.t->depth > 0 ? LineEnd(all, *e.t, *e.p, 0) * (1 - q) + LineEnd(all, *e.t, *e.p, 1) * q : 0; };
     for (const Seg& e : segs) if (open(e.p) && e.t->fall > 0) if (const double m = Length(*e.p, all); m > 1 && std::fabs(Under(e, 1) - Under(e, 0)) < e.t->fall * m * .9) { snprintf(s, sizeof s, "%s is too flat to drain", Short(e.t->title).c_str()); say((e.a->at[0] + e.b->at[0]) / 2, (e.a->at[2] + e.b->at[2]) / 2); }
     for (const Seg& e : segs) if (open(e.p) && e.t->depth > 0) {      // in a trench that is dug it may lie open: only what hangs in the air counts
@@ -193,7 +203,7 @@ std::vector<Warning> Check(const Catalog& c, const Pieces& all, const Ground& g)
         const double q = (wx * vz - wz * vx) / det, r = (wx * uz - wz * ux) / det; if (q < -1e-6 || q > 1 + 1e-6 || r < -1e-6 || r > 1 + 1e-6) continue;
         if (re) snprintf(s, sizeof s, "Two roads cross with no junction");
         else if (be) { const double apart = std::fabs(Under(e, q) - Under(o, r)), need = (e.t->w + o.t->w) / 2 + .15; if (apart >= need) continue; snprintf(s, sizeof s, "%s hits %s. Put one deeper", Short(e.t->title).c_str(), Short(o.t->title).c_str()); }
-        else if (std::fabs(e.t->high - o.t->high) > 1.5) continue;      // fiber passes well under the power
+        else if (std::fabs(Over(e, q) - Over(o, r)) > 1.5) continue;      // fiber passes well under the power
         else snprintf(s, sizeof s, e.t->type == o.t->type ? "%s crosses another one" : "%s crosses %s", Short(e.t->title).c_str(), Short(o.t->title).c_str());
         say(e.a->at[0] + ux * q, e.a->at[2] + uz * q);
     }

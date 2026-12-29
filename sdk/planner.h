@@ -56,8 +56,9 @@ typedef struct PlanKind {
     float fall;          // buried LINE: the least it must drop, as rise over run, for a drain. 0: it need not
     float step;          // THING: how far apart they stand when the player drags a row. 0: side by side
     int wires;           // LINE overhead: how many side by side. 0 counts as 1
-    float apart;         // and how many metres from one another
-    const char* ends;    // LINE: what it may join, as the start of a type ("power."). Null or "": it makes its own points
+    float apart;         // and how many metres from one another. THING: the same where wires reach it, when it is not the line's own
+    float hang;          // THING: metres up it that every wire hangs. 0: each line at its own height
+    const char* ends;    // LINE: what it may join, as starts of types with spaces between ("power.pole building."). Null or "": it makes its own points
     const char* link;    // THING: a LINE type that is strung between them when the player drags a row. Null: none
     const char* model;   // full path of a .mesh for its hologram. Null: a see-through box of its size
     int (*needs)(const PlanPiece* piece, PlanNeed* out, int most);      // what building one takes. Null: nothing

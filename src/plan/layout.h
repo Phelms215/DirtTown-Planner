@@ -21,6 +21,8 @@ std::vector<Spot> Fill(const Thing& t, Dot from, Dot to, const Pieces& all, doub
 bool Flat(const Thing& t);                                         // a pad or gravel: dragging makes a bigger one, and all of it lies at one height
 double Height(const Thing& t, const Spot& s, const Ground& g);     // the highest ground under it, 0 off the map
 
+const Piece* PadUnder(const Thing& t, double x, double z, const Pieces& all, const Catalog& c, uint32_t self = 0);      // the pad this would stand on, or null
+double Foot(const Thing& t, const Spot& s, const Pieces& all, const Catalog& c, const Ground& g, uint32_t self = 0);      // on top of the pad that is there, or on the ground
 struct Along { double x, z, ground, y; };
 struct Course {                                                    // a road or a buried pipe, worked out
     std::vector<Along> p;
