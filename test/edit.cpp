@@ -50,6 +50,14 @@ int main() {
         for (uint32_t i : out) { const Piece* q = all.Get(i); CHECK(q->plan == "Two" && q->state == State::planned && !q->more.Find("was")); if (q->ends.empty()) { CHECK(Near(q->at[1], 3)); far_ = std::max(far_, std::hypot(q->at[0] - 100, q->at[2] - 100)); } else CHECK(q->more.Number("load") == 7); } CHECK(std::fabs(far_ - 40) < 1e-4); CHECK(all.Copy({}, 0, 0).empty());
         for (const char* broken : { "nonsense", "format = 9\n", "format = 1\n", "format = 1\n[[piece]]\nid = 1\n", "format = 1\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\nends = [7, 8]\n", "format = 1\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\n" }) { const size_t had = all.All().size(); why.clear(); CHECK(!all.Paste(broken, 0, 0, 0, 0, "", nullptr, &why) && !why.empty() && all.All().size() == had); }
     }
+    {   // where the mods are, whether we came as a folder or in a zip that the loader unpacked
+        namespace fs = std::filesystem; const std::string lib = "build-test/lib", mods = lib + "/steamapps/common/Dirt Town/mods", zips = mods + "/.unpacked", shop = lib + "/steamapps/workshop/content/5275590", home = lib + "/me/mods";
+        fs::remove_all(lib); for (const std::string& d : { mods + "/b", mods + "/a", mods + "/_off", zips + "/Two-1.0/c", zips + "/Two-1.0/c_items", zips + "/One-1.0", shop + "/77", home + "/mine" }) fs::create_directories(d); if (FILE* x = fopen((zips + "/One-1.0/mod.toml").c_str(), "wb")) fclose(x);
+        const std::vector<std::string> others = { mods + "/a", mods + "/b", zips + "/One-1.0", zips + "/Two-1.0/c", zips + "/Two-1.0/c_items", home + "/mine", shop + "/77" };
+        const auto sees = [&](const std::string& us) { fs::create_directories(us); std::vector<std::string> v{ us }; v.insert(v.end(), others.begin(), others.end()); const bool ok = ModFolders(us, home) == v; fs::remove_all(us); return ok; };
+        CHECK(sees(mods + "/planner")); CHECK(sees(zips + "/Planner-0.1.1/planner")); fs::remove_all(zips + "/Planner-0.1.1");
+        fs::create_directories(mods + "/planner"); CHECK(sees(zips + "/Planner-0.1.1/planner")); CHECK(!ModFolders("nowhere/planner", "").empty()); fs::remove_all(lib);
+    }
     {   // which file goes with a save: its own, unless a new game was first saved while the game closed
         namespace fs = std::filesystem; const std::string own = "build-test/own.toml", fresh = "build-test/new.toml", save = "build-test/game.save";
         const auto at = [t = fs::file_time_type::clock::now()](const std::string& f, int minutes) { if (FILE* x = fopen(f.c_str(), "wb")) fclose(x); fs::last_write_time(f, t + std::chrono::minutes(minutes)); };

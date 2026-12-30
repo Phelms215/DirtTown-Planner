@@ -74,6 +74,19 @@ bool IsFresh(const std::string& own, const std::string& fresh, const std::string
     const auto saved = fs::last_write_time(P(save), e), made = e ? saved : fs::last_write_time(P(fresh), e), kept = fs::last_write_time(P(own), none);
     return !e && made <= saved && (none || kept <= made);
 }
+std::vector<std::string> ModFolders(const std::string& us, const std::string& theirs) {
+    const auto text = [](const fs::path& p) { const auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); };
+    const fs::path own = P(us); fs::path mods = own.parent_path(); if (mods.parent_path().filename() == ".unpacked") mods = mods.parent_path().parent_path();
+    std::vector<std::string> v{ us }; std::error_code e;
+    const auto in = [&](const fs::path& dir, bool ours) {          // ours: a second copy of us is left out. _name: switched off
+        std::vector<std::string> some; for (const auto& m : fs::directory_iterator(dir, e)) if (std::error_code n; m.is_directory(n) && text(m.path().filename()).find_first_of("._") != 0 && !(ours && m.path().filename() == own.filename())) some.push_back(text(m.path()));
+        std::sort(some.begin(), some.end()); v.insert(v.end(), some.begin(), some.end());
+    };
+    in(mods, true); std::vector<fs::path> zips; for (const auto& z : fs::directory_iterator(mods / ".unpacked", e)) if (std::error_code n; z.is_directory(n)) zips.push_back(z.path());
+    std::sort(zips.begin(), zips.end()); for (const fs::path& z : zips) if (std::error_code n; fs::exists(z / "mod.toml", n)) { if (z != own) v.push_back(text(z)); } else in(z, true);      // the mod itself, or a folder with some
+    if (!theirs.empty()) in(P(theirs), false);
+    in(mods.parent_path().parent_path().parent_path() / "workshop" / "content" / "5275590", false); return v;
+}
 std::vector<std::string> FilesOf(const std::string& folder, const std::string& sort) {
     std::vector<std::string> v; std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(folder.begin(), folder.end())), e)) { const auto u = f.path().generic_u8string(), m = f.path().filename().u8string(); const std::string p(u.begin(), u.end()), n(m.begin(), m.end()); if (n == sort || (n.size() > sort.size() + 1 && n.compare(n.size() - sort.size() - 1, std::string::npos, "." + sort) == 0)) v.push_back(p); }

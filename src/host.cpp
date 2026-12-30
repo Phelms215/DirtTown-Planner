@@ -30,12 +30,7 @@ std::set<std::string> Drawings() { std::set<std::string> s{ drawing }; for (cons
 std::string Home() { return home; }
 
 // ---- kinds, from every mod's *.planner.toml: the game's own mods folder, the player's and the Workshop's
-template <class F> static void EachMod(F f) {
-    std::error_code e; const fs::path us = P(folder), mods = us.parent_path(); f(us);      // ours first, so that others can replace what is in it
-    auto all = [&](const fs::path& in, bool skip) { std::vector<fs::path> v; for (const auto& m : fs::directory_iterator(in, e)) if (m.is_directory(e) && !(skip && m.path().filename() == us.filename())) v.push_back(m.path()); std::sort(v.begin(), v.end()); for (const auto& m : v) f(m); };
-    all(mods, true); if (!home.empty()) all(P(home).parent_path() / "mods", false);
-    all(mods.parent_path().parent_path().parent_path() / "workshop" / "content" / "5275590", false);
-}
+template <class F> static void EachMod(F f) { for (const std::string& m : plan::ModFolders(folder, home.empty() ? "" : S(P(home).parent_path() / "mods"))) f(P(m)); }
 static void ReadKinds() {
     kinds = {}; std::vector<std::string> wrong; std::string text; size_t files = 0;
     EachMod([&](const fs::path& mod) { for (const std::string& f : plan::FilesOf(S(mod), "planner.toml")) if (plan::ReadFile(f, &text)) { files++; kinds.Read(text, S(mod.filename()), &wrong, S(mod)); } });
