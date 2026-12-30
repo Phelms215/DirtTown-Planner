@@ -137,6 +137,12 @@ uint32_t id = planner->Add(&p);                          // 0: it was not added
 For a line, set `ends` to two ids. `section` and `drawing` may stay empty: then it is on its kind's section and on the drawing the player has open.
 `Remove(id)` takes a piece away, and any line that hung on it.
 
+`Move(id, x, y, z, yaw)` moves and turns one, when yours turned out to stand somewhat else than planned. It keeps its id, its notes and the lines on it.
+Give `NAN` as `y` to have it on the ground. It came with version 2, so ask first:
+```cpp
+if (planner->version >= 2) planner->Move(id, x, NAN, z, yaw);
+```
+
 ### What it takes
 ```cpp
 static PlanNeed list[64];
@@ -159,4 +165,5 @@ price from the text files counts.
 `IsOpen`, `Show(1)` and `Holograms`.
 
 ## What stays the same
-`PlannerGet(1)` keeps giving you this table. Newer versions only add to its end.
+`PlannerGet(1)` keeps giving you this table. Newer versions only add to its end, and `version` in it says how much is there: 2 since Planner 0.1.1, which
+brought `Move`.

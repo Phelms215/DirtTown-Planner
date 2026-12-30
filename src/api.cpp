@@ -34,6 +34,13 @@ static uint32_t ApiAdd(const PlanPiece* p) {
     return pieces.Add(q);
 }
 static int ApiRemove(uint32_t id) { return pieces.Remove(id); }
+static int ApiMove(uint32_t id, double x, double y, double z, float yaw) {
+    const plan::Piece* p = pieces.Get(id); if (!p || !p->ends.empty() || !std::isfinite(x + z + yaw) || std::isinf(y)) return 0;
+    if (std::isnan(y)) y = ground(x, z);
+    if (!std::isfinite(y)) return 0;
+    if (p->at[0] == x && p->at[1] == y && p->at[2] == z && p->yaw == yaw) return 1;
+    plan::Piece* q = pieces.Edit(id); q->at[0] = x; q->at[1] = y; q->at[2] = z; q->yaw = yaw; return 1;
+}
 static int ApiState(uint32_t id, int state) { return state >= 0 && state <= 2 && pieces.Turn(id, (plan::State)state); }
 static int ApiBuilt(const char* type, double x, double z, double within) {
     uint32_t best = 0; for (const auto& [id, p] : pieces.All()) if (type && p.type == type && p.state == plan::State::planned) {
@@ -58,5 +65,5 @@ static int ApiOpen() { return board::IsOpen(); }
 static void ApiShow(int on) { board::Show(on != 0); }
 static int ApiHolograms() { return holograms; }
 
-static const PlannerApi API = { PLANNER_API, ApiSection, ApiTell, ApiKinds, ApiMap, ApiPieces, ApiPiece, ApiAdd, ApiRemove, ApiState, ApiBuilt, ApiNote, ApiSetNote, ApiChanges, ApiGround, ApiOption, Warn, ApiNeeds, PriceFrom, ApiCopy, ApiPaste, ApiOpen, ApiShow, ApiHolograms };
+static const PlannerApi API = { PLANNER_API, ApiSection, ApiTell, ApiKinds, ApiMap, ApiPieces, ApiPiece, ApiAdd, ApiRemove, ApiState, ApiBuilt, ApiNote, ApiSetNote, ApiChanges, ApiGround, ApiOption, Warn, ApiNeeds, PriceFrom, ApiCopy, ApiPaste, ApiOpen, ApiShow, ApiHolograms, ApiMove };
 extern "C" __declspec(dllexport) const PlannerApi* PlannerGet(int version) { return ml && version >= 1 && version <= PLANNER_API ? &API : nullptr; }

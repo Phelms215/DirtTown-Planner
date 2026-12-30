@@ -50,6 +50,17 @@ int main() {
         for (uint32_t i : out) { const Piece* q = all.Get(i); CHECK(q->plan == "Two" && q->state == State::planned && !q->more.Find("was")); if (q->ends.empty()) { CHECK(Near(q->at[1], 3)); far_ = std::max(far_, std::hypot(q->at[0] - 100, q->at[2] - 100)); } else CHECK(q->more.Number("load") == 7); } CHECK(std::fabs(far_ - 40) < 1e-4); CHECK(all.Copy({}, 0, 0).empty());
         for (const char* broken : { "nonsense", "format = 9\n", "format = 1\n", "format = 1\n[[piece]]\nid = 1\n", "format = 1\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\nends = [7, 8]\n", "format = 1\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\n[[piece]]\nid = 1\ntype = \"a\"\nat = [0, 0, 0]\n" }) { const size_t had = all.All().size(); why.clear(); CHECK(!all.Paste(broken, 0, 0, 0, 0, "", nullptr, &why) && !why.empty() && all.All().size() == had); }
     }
+    {   // which file goes with a save: its own, unless a new game was first saved while the game closed
+        namespace fs = std::filesystem; const std::string own = "build-test/own.toml", fresh = "build-test/new.toml", save = "build-test/game.save";
+        const auto at = [t = fs::file_time_type::clock::now()](const std::string& f, int minutes) { if (FILE* x = fopen(f.c_str(), "wb")) fclose(x); fs::last_write_time(f, t + std::chrono::minutes(minutes)); };
+        const auto none = [&] { for (const std::string& f : { own, fresh, save }) fs::remove(f); };
+        none(); at(save, 5); CHECK(!IsFresh(own, fresh, save)); at(own, 1); CHECK(!IsFresh(own, fresh, save));
+        at(fresh, 4); CHECK(IsFresh(own, fresh, save));            // own is what a deleted save of that name left
+        fs::remove(own); CHECK(IsFresh(own, fresh, save));
+        at(own, 4); at(fresh, 2); CHECK(!IsFresh(own, fresh, save));      // a new game that was never saved, before this one was played on
+        at(fresh, 9); CHECK(!IsFresh(own, fresh, save));           // or after it
+        fs::remove(save); CHECK(!IsFresh(own, fresh, save)); none();
+    }
     {   // files: a broken one falls back to the one before it
         const std::string f = "build-test/plan.toml"; for (const char* t : { "", ".1", ".2", ".3" }) std::filesystem::remove(f + t); std::string got, from; CHECK(SaveSafely(f, "one", &why) && SaveSafely(f, "two", &why) && LoadSafely(f, &got, &from) && got == "two"); if (FILE* x = fopen(f.c_str(), "wb")) { fputs("half a fi", x); fclose(x); } CHECK(LoadSafely(f, &got, &from) && got == "one" && from == f + ".1");
     }

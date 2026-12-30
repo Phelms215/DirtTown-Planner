@@ -69,6 +69,11 @@ bool LoadSafely(const std::string& path, std::string* text, std::string* from) {
     for (const char* tail : { "", ".1", ".2", ".3" }) if (Whole(path + tail, text)) { if (from) *from = path + tail; return true; }
     return false;
 }
+bool IsFresh(const std::string& own, const std::string& fresh, const std::string& save) {
+    std::error_code none, e;
+    const auto saved = fs::last_write_time(P(save), e), made = e ? saved : fs::last_write_time(P(fresh), e), kept = fs::last_write_time(P(own), none);
+    return !e && made <= saved && (none || kept <= made);
+}
 std::vector<std::string> FilesOf(const std::string& folder, const std::string& sort) {
     std::vector<std::string> v; std::error_code e;
     for (const auto& f : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(folder.begin(), folder.end())), e)) { const auto u = f.path().generic_u8string(), m = f.path().filename().u8string(); const std::string p(u.begin(), u.end()), n(m.begin(), m.end()); if (n == sort || (n.size() > sort.size() + 1 && n.compare(n.size() - sort.size() - 1, std::string::npos, "." + sort) == 0)) v.push_back(p); }

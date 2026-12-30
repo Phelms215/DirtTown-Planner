@@ -15,7 +15,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define PLANNER_API 1
+#define PLANNER_API 2      // `version` in the table says which one the player has: ask it before you use what came later
 
 // What a piece is doing. Planner only draws holograms for PLANNED ones.
 enum { PLAN_PLANNED = 0, PLAN_BUILT = 1, PLAN_DAMAGED = 2 };
@@ -136,6 +136,10 @@ typedef struct PlannerApi {
     int (*IsOpen)(void);
     void (*Show)(int open);
     int (*Holograms)(void);                                       // 1 when they are switched on
+
+    // ---- since version 2, Planner 0.1.1
+    // Moves and turns a piece: its id, notes and lines stay. y as NAN: onto the ground. 0: there is none, or it is a line, which follows its ends
+    int (*Move)(uint32_t id, double x, double y, double z, float yaw);
 } PlannerApi;
 
 typedef const PlannerApi* (*PlannerGetFn)(int version);
@@ -147,6 +151,6 @@ typedef const PlannerApi* (*PlannerGetFn)(int version);
 static inline const PlannerApi* PlannerBind(void) {
     HMODULE h = GetModuleHandleA("planner.dll");
     PlannerGetFn get = h ? (PlannerGetFn)(void*)GetProcAddress(h, "PlannerGet") : 0;
-    return get ? get(PLANNER_API) : 0;
+    return get ? get(1) : 0;                                      // an older Planner answers as well
 }
 #endif

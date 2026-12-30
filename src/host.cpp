@@ -42,7 +42,7 @@ static void ReadKinds() {
     std::string why; for (const plan::Layer& l : sections) if (!kinds.Tell(l, &why)) wrong.push_back(why);
     for (const plan::Thing& t : told) if (!kinds.Tell(t, &why)) wrong.push_back(why);
     for (const std::string& w : wrong) ml->Log(MOD, "left out: %s", w.c_str());
-    ml->Log(MOD, "%zu things to plan, from %zu files and %zu told by other mods", kinds.All().size(), files, told.size());
+    ml->Log(MOD, "%zu things to plan, %zu of them from code. %zu files read", kinds.All().size(), told.size(), files);
 }
 // ---- asking the mod a piece belongs to. Its code may fail, and must not take the plan along: then it counts as having no answer
 template <class F> static bool Guard(F& f) { __try { f(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
@@ -156,10 +156,8 @@ static void ReadView() {
 void ViewChanged() { view_dirty = true; }
 static void Load() {
     std::string text, from, why; pieces.Clear();
-    if (save.empty()) { Remove(NewFile()); return; }
-    std::string file = PlanFile(); bool whole = plan::LoadSafely(file, &text, &from);
-    // the first save of a new map may be the one the game makes while it closes. That is younger than the last we kept of it
-    if (!whole && There(NewFile()) && Time(NewFile()) <= Time(save)) { file = NewFile(); whole = plan::LoadSafely(file, &text, &from); }
+    if (save.empty()) { Remove(NewFile()); Write(); return; }      // an empty one says that this game has no plan, whatever a deleted save left
+    const std::string file = plan::IsFresh(PlanFile(), NewFile(), save) ? NewFile() : PlanFile(); const bool whole = plan::LoadSafely(file, &text, &from);
     if (whole && !pieces.Load(text, &why)) {
         ml->Log(MOD, "the plan was not read: %s", why.c_str()); ml->Toast("This map's plan could not be read. It was put aside"); std::error_code e; fs::rename(P(from), P(from + ".broken"), e); pieces.Clear();
     } else if (!whole && There(file)) { ml->Log(MOD, "the plan and its copies are damaged"); ml->Toast("This map's plan is damaged. It was put aside"); std::error_code e; fs::rename(P(file), P(file + ".broken"), e); }
