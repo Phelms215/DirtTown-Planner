@@ -5,6 +5,8 @@
 #include "host.h"
 #include "own/own.h"
 #include "world.h"
+#include "off.h"
+#include "game/build.h"
 #include <cstring>
 #include <string>
 
@@ -33,7 +35,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID) {
     if (api->version < 5) { api->Log(MOD, "off: it needs Dirt Town Mod Loader 4.0 or newer"); return TRUE; }
     wchar_t at[MAX_PATH] = L""; GetModuleFileNameW(h, at, MAX_PATH); if (wchar_t* cut = wcsrchr(at, L'\\')) *cut = 0;
     char u[MAX_PATH * 3] = ""; WideCharToMultiByte(CP_UTF8, 0, at, -1, u, sizeof u, nullptr, nullptr); folder = u; for (char& c : folder) if (c == '\\') c = '/';
-    if (!game::Init(api, MOD, world::Draw)) return TRUE;
+    if (!game::Init(api, MOD, world::Draw)) { off::Say(api, MOD, "Planner", FindBuild(api->game_id)); return TRUE; }
     ml = api; ml->Subscribe(MOD, ML_TICK, (void*)&Tick); ml->Subscribe(MOD, ML_FRAME, (void*)&Frame);
     return TRUE;
 }
