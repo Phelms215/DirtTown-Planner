@@ -10,7 +10,7 @@ calculating while you plan: see [the SDK](docs/sdk.md).
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Download `Planner-0.1.1.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
+2. Download `Planner-0.1.2.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
 3. Start the game and open a map. Press **F6**.
 
 For single player: multiplayer has not been tried.

@@ -1,5 +1,5 @@
 name = "Planner"
-version = "0.1.1"
+version = "0.1.2"
 author = "Phelms215"
 description = "Plan what you are going to build on a map, see it in the world as holograms, and get the list of materials. Other mods add their own things to it."
 loader = "4.0"
