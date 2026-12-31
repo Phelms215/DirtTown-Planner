@@ -1,4 +1,5 @@
 #include "world.h"
+#include "plan/sweep.h"
 #include "game/game.h"
 #include "host.h"
 #include "plan/file.h"
@@ -83,10 +84,11 @@ static void Road(double wide, const Piece& a, const Piece& b, int bar, int panel
         Bar(bar, { x0, std::max(a.at[1], g0) + .05, z0 }, { x1, std::max(b.at[1], g1) + .05, z1 }, .035); Bar(bar, { x1, std::min(b.at[1], g1), z1 }, { x1, std::max(b.at[1], g1) + .8, z1 }, .02);
     }
 }
+static void Bends();
 static void Make() {
     list.clear(); into = &list; stale = false; made_of = host::pieces.Changes(); made_at = pictures; std::copy(host::seen_from, host::seen_from + 3, made_me);
     for (const auto& [id, p] : host::pieces.All()) {
-        if (p.state != plan::State::planned || !host::Shown(p) || (building && only && !only(p))) continue;
+        if (p.state != plan::State::planned || !host::Shown(p) || host::taken.count(id) || (building && only && !only(p))) continue;
         const Thing* t = host::KindOf(p); if (!t) continue;
         const unsigned plain = host::kinds.Paint(p), c = plan::Bright(plain);
         if (t->model.empty() && Sized(*t)) {
@@ -114,6 +116,16 @@ static void Make() {
             list.push_back({ model, at, false });
             if (!host::cage) { int solid = t->solid.empty() ? -1 : Model(t->solid); if (solid < 0 && t->model.empty()) solid = Made("solid_" + std::string(name + 4), plan::Box(t->w, t->l, t->h), c); if (solid >= 0) list.push_back({ solid, at, true }); }
         }
+    }
+    Bends();
+}
+// On the outside of a bend two stretches of road leave a gap: it is filled, or a roundabout would look like a gear wheel
+static void Bends() {
+    if (host::cage) return; struct Arm { V way; double wide; }; std::map<uint32_t, std::vector<Arm>> at; std::map<uint32_t, unsigned> paint;
+    for (const auto& [id, p] : host::pieces.All()) if (p.ends.size() == 2 && p.state == plan::State::planned && host::Shown(p) && !host::taken.count(id) && (!building || !only || only(p))) if (const Thing* t = host::KindOf(p); t && t->shape == Shape::road)
+        for (int e = 0; e < 2; e++) if (const Piece *a = host::pieces.Get(p.ends[(size_t)e]), *b = host::pieces.Get(p.ends[(size_t)(1 - e)]); a && b && Away(a->at[0], a->at[2]) < NEAR_) { const double dx = b->at[0] - a->at[0], dz = b->at[2] - a->at[2], m = std::hypot(dx, dz); if (m < .05) continue; at[a->id].push_back({ { dx / m, 0, dz / m }, plan::Wide(*t, p) / 2 }); paint[a->id] = plan::Bright(host::kinds.Paint(p)); }
+    for (const auto& [id, v] : at) if (v.size() == 2) {
+        plan::V3 x, z; const Piece& p = *host::pieces.Get(id); if (plan::Wedge({ v[0].way.x, 0, v[0].way.z }, v[0].wide, { v[1].way.x, 0, v[1].way.z }, v[1].wide, &x, &z)) Stretch(Made("half", HALF, paint[id]), { p.at[0], std::max(p.at[1], Ground(p.at[0], p.at[2], p.at[1])) + .12, p.at[2] }, x, z);
     }
 }
 // What is in hand, and the lines around what one points at, are few and made again whenever they are told

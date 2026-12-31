@@ -15,7 +15,7 @@ build-test/%.o: src/plan/%.cpp
 build-test/own_%.o: src/own/%.cpp
 	g++ $(F) -c $< -o $@
 build-test/t_%.o: test/%.cpp
-	g++ $(F) -c $< -o $@
+	g++ $(F) -Itest/keys -c $< -o $@
 build-test/t_%: build-test/t_%.o $(CORE)
 	g++ -fsanitize=address,undefined $^ -o $@
 .SECONDARY:

@@ -15,6 +15,10 @@ struct GameBuild {
     Call frame; Routine frame_fn;                                 // runs once for each picture, when its list has been made
     uint32_t materials, grid; Routine cell;                       // the ground
     uint32_t camera; Call after_camera; Routine after_fn;         // of the site: the place of the eye, and further on the way it looks. The call is the first one after the game has set it for a picture
+    uint32_t grown, trees; Call pick; Routine pick_fn;            // of the site: the list of trees to draw, which the rails of a railway come behind, and how many of it are trees. The call picks from it what is in view, for the picture and for the shadows
+    Call settings; Routine settings_fn;                           // the call with which the drawing of a picture asks for the player's settings. It reads one byte of them, whether the game's own belt and meters are shown
+    int hud;                                                      // where that byte is in them
+    int axes_slot; Routine foot, free_sized, place_at;            // of a machine: which way it stands, what it covers, and setting all of it down elsewhere. Only for moving things
 };
 inline const GameBuild kBuilds[] = {
     { "8bc760ee0dcf",
@@ -28,7 +32,10 @@ inline const GameBuild kBuilds[] = {
       30,
       { 0xEACF04, 0xF0E630 }, { 0xF0E630, "5756534883ec30c5f9efc04889cec5fa" },
       0x31B8, 0x3978, { 0x8F9FB0, "5756534c8b89580800" },
-      0x35CC0, { 0x974283, 0xD5A0C0 }, { 0xD5A0C0, "555756534989cb80b9ba630100000f85" } },
+      0x35CC0, { 0x974283, 0xD5A0C0 }, { 0xD5A0C0, "555756534989cb80b9ba630100000f85" },
+      0x171E0, 0x17218, { 0xCB668A, 0xC8A780 }, { 0xC8A780, "4157415641554154555756534881ec58040000" },
+      { 0x9745C0, 0xB83820 }, { 0xB83820, "4883ec380fb6052d27510184c07411488d" }, 0x5F,
+      31, { 0xD4E440, "4157415641554154555756534881ec58" }, { 0x1CFA990, "e9dbffffff9090909090909090909090" }, { 0xFA56B0, "4157415641554154555756534881ec68" } },
 };
 inline const GameBuild* FindBuild(const char* id) { for (const GameBuild& b : kBuilds) if (id && !strcmp(id, b.id)) return &b; return nullptr; }
 inline bool Matches(const uint8_t* game, const Routine& r) {

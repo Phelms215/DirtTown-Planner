@@ -15,7 +15,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define PLANNER_API 3      // `version` in the table says which one the player has: ask it before you use what came later
+#define PLANNER_API 4      // `version` in the table says which one the player has: ask it before you use what came later
 
 // What a piece is doing. Planner only draws holograms for PLANNED ones.
 enum { PLAN_PLANNED = 0, PLAN_BUILT = 1, PLAN_DAMAGED = 2 };
@@ -36,7 +36,11 @@ enum {
     PLAN_OPENING = 16,   // THING: goes in an upright line and leaves a hole of its size there, like a door. w runs along the wall. An option "sill" is how high it starts
     PLAN_ON_WALL = 32,   // THING: hangs on the side of something, like an outlet. Its back is against the wall
     PLAN_ON_CEILING = 64,// THING: hangs below something, like a lamp
-    PLAN_ON_TOP = 128    // SPREAD: lies on walls, like an upper floor or a roof. A click covers all walls that hang together
+    PLAN_ON_TOP = 128,   // SPREAD: lies on walls, like an upper floor or a roof. A click covers all walls that hang together
+    // since version 4
+    PLAN_ON_SIDE = 256,  // THING: covers one side of an upright line from end to end and leaves its openings free, like brick. l is its thickness. Options "from" and "up", when you
+                         // have them, are the heights it starts and ends at, 0 for all of it. With PLAN_ON_WALL, which it is as well
+    PLAN_RUN = 512       // LINE without join: goes from place to place along walls, floors and ceilings with square corners, like a pipe or a wire
 };
 
 typedef struct PlanPiece {
@@ -45,14 +49,14 @@ typedef struct PlanPiece {
     char section[24];
     char drawing[48];    // the drawing it belongs to
     int state;           // PLAN_PLANNED, PLAN_BUILT or PLAN_DAMAGED
-    double at[3];        // metres on the map: x, height, z
+    double at[3];        // meters on the map: x, height, z
     float yaw;           // radians
     uint32_t ends[2];    // lines and roads: the two pieces they join. Otherwise 0
 } PlanPiece;
 
 typedef struct PlanNeed { char item[48]; double amount; } PlanNeed;
 
-// A heading in the list on the left, with its own switch and colour.
+// A heading in the list on the left, with its own switch and color.
 typedef struct PlanSection {
     const char* id;      // your own, such as "mymod"
     const char* title;   // what the player reads
@@ -82,7 +86,7 @@ typedef struct PlanKind {
     const char* section; // the id of a PlanSection
     int shape;           // PLAN_THING, PLAN_LINE or PLAN_ROAD
     int flags;
-    float w, l, h;       // metres. THING: width, length, height. LINE: w is its thickness. ROAD: w is its width, unless it has an option "width"
+    float w, l, h;       // meters. THING: width, length, height. LINE: w is its thickness. ROAD: w is its width, unless it has an option "width"
     float step;          // THING: how far apart they stand when the player drags a row. 0: side by side
     const char* link;    // THING: a LINE type that goes between them when the player drags a row. Null: none
     const char* model;   // full path of a .mesh for its hologram as a wire cage, and the bright edges of the solid one. Null: a box of its size
@@ -116,7 +120,7 @@ typedef struct PlanFace { PlanPoint p[4]; } PlanFace;             // four corner
 typedef struct PlanForm {
     int size;
     const char* type;
-    unsigned color;      // 0xRRGGBB, its own colour. 0: its section's
+    unsigned color;      // 0xRRGGBB, its own color. 0: its section's
     // its sides, in its own space: x to its left, y up from its foot, z forward, from its middle. Returns how many. Null: a box of its size
     int (*faces)(const PlanPiece* piece, PlanFace* out, int most);
 } PlanForm;
@@ -130,7 +134,7 @@ typedef struct PlanAim {
     float out[3];        // which way its surface looks there: 0, 1, 0 is a floor
     double from[3];      // the eye
     float way[3];        // the way it looks
-    double away;         // metres
+    double away;         // meters
 } PlanAim;
 
 // One place on a hot bar
@@ -141,7 +145,7 @@ typedef struct PlanSlot {
     unsigned color;      // of a tool's picture. 0: its kind's, or grey
 } PlanSlot;
 enum {
-    PLAN_BAR_BUILD = 1,  // one of the bars while building in 3D. The player goes from one to the next with Tab, and may put other things on it
+    PLAN_BAR_BUILD = 1,  // shown while building in 3D, in the menu under the tab "Tools"
     PLAN_BAR_WORLD = 2   // shown out in the world, on foot, while you ask for it with ShowBar. You say which slot is in hand with Pick, from your own keys
 };
 typedef struct PlanBar {
@@ -157,13 +161,35 @@ typedef struct PlanBar {
     void (*turn)(int slot, int way);                              // a tool, R: 1, or -1 with Shift
 } PlanBar;
 
+// ---- since version 4: sites
+// A rectangle on the map with a name. The player draws it on the board and opens it in 3D, to build on that piece of ground only. It is no piece: Pieces does not list it
+typedef struct PlanSite {
+    uint32_t id;
+    char name[48];
+    double least[2], most[2];      // meters on the map: x, z. Its sides run north to south and east to west
+} PlanSite;
+
+// Where a piece stands, for a mod that builds it for real. `at` and `yaw` of a PlanPiece, by kind. Its own space is x to its left, y up, z forward: a place
+// x, y, z in it is at[0] + x * cos(yaw) + z * sin(yaw), at[1] + y, at[2] - x * sin(yaw) + z * cos(yaw) on the map. How big it is: Size
+//   PLAN_THING           at is the middle of its foot, its lowest height
+//   PLAN_SPREAD          the same: the top of a foundation is at[1] + its height. Width is along x, length along z
+//   PLAN_ON_TOP          the same: at[1] is the top of the walls it lies on, so the underside of a floor. What is walked on is at[1] + its height. A roof's slopes: Faces.
+//                        For "building.roof.gable", "building.roof.hip" and "building.roof.shed", Size's height is not how high the ridge is, and width and length are those of the
+//                        walls, without the option "overhang"
+//   PLAN_OPENING         at is the middle of its lower edge, on the middle line of the wall. at[1] has the sill in it already: it is the foot of the wall + "sill".
+//                        x runs along the wall and z points out of its side, but whether that is outdoors Planner does not know
+//   PLAN_ON_WALL         at is the middle of its lower edge, half its length out from the wall. z points away from the wall
+//   PLAN_ON_SIDE         at is the foot of the wall, at the middle of its length, half its own thickness out from it. z points away from the wall. What it covers: Faces
+//   PLAN_ON_CEILING      at is the middle of its lower side. Its top is against the ceiling
+//   PLAN_UPRIGHT         a wall has no place of its own, at is 0: see Line, or read its two ends with Piece(ends[0]) and Piece(ends[1])
+
 typedef struct PlannerApi {
     int version;
 
     // ---- the list: sections, and the things a player can plan
     int (*Section)(const PlanSection* section);                   // add one, or replace the one with the same id. 0: the log says what is wrong with it
     int (*Tell)(const PlanKind* kind);                            // add one, or replace the one with the same type. 0: something in it is wrong, the log says what
-    int (*Kinds)(PlanKind* out, int most);                        // every kind there is. Returns how many
+    int (*Kinds)(PlanKind* out, int most);                        // every kind there is. Returns how many. Its options are filled in since version 4
 
     // ---- the plan of the map that is open
     const char* (*Map)(void);                                     // "" when no map is open
@@ -178,7 +204,7 @@ typedef struct PlannerApi {
     unsigned (*Changes)(void);                                    // goes up whenever the plan changes, so you need not compare it yourself
 
     // ---- for working things out
-    double (*Ground)(double x, double z);                         // height in metres. Not a number off the map
+    double (*Ground)(double x, double z);                         // height in meters. Not a number off the map
     double (*Option)(const PlanPiece* piece, const char* key);    // what the player set, or its usual value
     void (*Warn)(uint32_t id, const char* text);                  // only from a section's check: a mark on the map at this piece, and a line in the list
 
@@ -211,6 +237,21 @@ typedef struct PlannerApi {
     int (*Building)(void);                                        // 1 while the player does
     int (*Aim)(PlanAim* out);                                     // 0 when the player is not building in 3D
     void (*Sketch)(const double from[3], const double to[3], unsigned color);      // a thin bright line in the world, for this picture only. Call it from `aim`
+
+    // ---- since version 4, Planner 0.3.0
+    int (*Sites)(PlanSite* out, int most);                        // all of them. Returns how many
+    uint32_t (*SetSite)(const PlanSite* site);                    // id 0: a new one. Otherwise its name and place from now on. Returns its id. 0: something in it is wrong
+    int (*RemoveSite)(uint32_t id);                               // what is planned on it stays
+    int (*OpenSite)(uint32_t id);                                 // starts building in 3D there. 0: it cannot. Build(0) stops
+    uint32_t (*SiteOpen)(void);                                   // the one the player is building on in 3D. 0: none
+    int (*Faces)(uint32_t id, PlanFace* out, int most);           // what a planned piece looks like, on the map in meters: a wall with its holes, the slopes of a roof, or a box. Returns how many. 0 for roads and lines that do not stand upright
+    void (*TakeOver)(uint32_t id, int on);                        // your mod draws this piece from now on: Planner leaves out its hologram, on foot and in 3D. The board and the materials stay. Not saved: say it again after a map was opened
+    int (*Line)(uint32_t id, double from[3], double to[3]);       // the foot of an upright line as Planner draws it, on its middle line: from is at ends[0]. At a corner both walls reach through it by half the other's
+                                                                  // thickness, so they overlap there, and from and to lie that much beyond the ends. 0: it is no upright line. Which side is outdoors Planner does not know
+    // The menu while building in 3D has two rows of tabs. A path is "power" for one in the first row, "power/supports" for one in the second. A tab without anything in it is not shown,
+    // and what is put nowhere comes under a tab with the name of its section. order: the least comes first. Planner's own: foundations 10, exterior 20, interior 30, site 90
+    int (*Tab)(const char* path, const char* title, int order);   // names a tab, or names it again. 0: the log says what is wrong with it
+    int (*Under)(const char* type, const char* paths);            // where a kind is, more than one with a comma between: "exterior/stairs, interior/stairs". 0: there is no such kind, or no such path
 } PlannerApi;
 
 typedef const PlannerApi* (*PlannerGetFn)(int version);

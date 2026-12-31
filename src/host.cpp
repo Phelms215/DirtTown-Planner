@@ -1,6 +1,7 @@
 #include "host.h"
 #include "game/game.h"
 #include "plan/file.h"
+#include "plan/tabs.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -10,12 +11,13 @@ namespace fs = std::filesystem;
 namespace host {
 const char* const MOD = "planner"; const MLApi* ml = nullptr;
 plan::Pieces pieces; plan::Catalog kinds; plan::History history;
-std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, cage = false, controls_board = true, controls_world = true, controls_build = true; uintptr_t site = 0; double me[3] = {}, seen_from[3] = {};
+std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, cage = false, controls_board = true, controls_world = true, controls_build = true, no_trees = false; std::set<uint32_t> taken; uintptr_t site = 0; double me[3] = {}, seen_from[3] = {};
 std::map<std::string, plan::Table> settings; std::map<std::string, std::vector<std::string>> own_bars;
 plan::Ground ground = [](double x, double z) { return (double)game::Ground(site, x, z); };
 
 static std::string folder, home, save; static unsigned ticks = 0, kept = 0, seen = 0, changed_at = 0; static fs::file_time_type written; static bool view_dirty = false;
 static std::vector<plan::Thing> told; static std::vector<plan::Layer> sections; struct Look { unsigned color; std::function<std::vector<plan::Face>(const plan::Piece&)> faces; }; static std::map<std::string, Look> forms; static double (*price_from)(const char*) = nullptr;
+static std::vector<plan::Tab> tabs; static std::map<std::string, std::vector<std::string>> under;
 
 static fs::path P(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 static std::string S(const fs::path& p) { const auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
@@ -26,7 +28,7 @@ static std::string Safe(std::string s) { for (char& c : s) if (strchr("\\/:*?\"<
 
 plan::Pen Pen() { return { pieces, kinds, ground, drawing }; }
 const plan::Thing* KindOf(const plan::Piece& p) { return kinds.Find(p.type); }
-bool Shown(const plan::Piece& p) { return !hidden.count(p.layer) && !hidden_drawings.count(p.plan); }
+bool Shown(const plan::Piece& p) { if (hidden.count(p.layer) || hidden_drawings.count(p.plan)) return false; if (hidden.empty()) return true; const plan::Thing* t = KindOf(p); return !t || !hidden.count(plan::Place(*t)); }
 std::set<std::string> Drawings() { std::set<std::string> s{ drawing }; for (const auto& [id, p] : pieces.All()) if (!p.plan.empty()) s.insert(p.plan); return s; }
 std::string Home() { return home; }
 
@@ -38,6 +40,8 @@ static void ReadKinds() {
     std::string why; for (const plan::Layer& l : sections) if (!kinds.Tell(l, &why)) wrong.push_back(why);
     for (const plan::Thing& t : told) if (!kinds.Tell(t, &why)) wrong.push_back(why);
     for (const auto& [type, l] : forms) if (const plan::Thing* o = kinds.Find(type); o && !o->faces) { plan::Thing t = *o; t.color = l.color; t.faces = l.faces; kinds.Tell(t, &why); }
+    for (const plan::Tab& t : tabs) kinds.Tell(t, &why);
+    for (const auto& [type, v] : under) if (kinds.Find(type)) kinds.Under(type, v, &why);
     for (const std::string& w : wrong) ml->Log(MOD, "left out: %s", w.c_str());
     ml->Log(MOD, "%zu things to plan, %zu of them from code. %zu files read", kinds.All().size(), told.size(), files);
 }
@@ -57,7 +61,7 @@ bool Tell(const PlanKind& k, std::string* why) {
     auto s = [](const char* t) { return std::string(t ? t : ""); }; plan::Thing t; using plan::Piece; using plan::Point;
     t.type = s(k.type); t.title = s(k.title); t.about = s(k.about); t.layer = s(k.section); t.link = s(k.link); t.model = s(k.model); t.solid = s(k.solid); t.from = "code"; const std::string type = t.type;
     if (k.shape < PLAN_THING || k.shape > PLAN_ROAD) { *why = t.type + ": there is no such shape"; return false; }
-    t.spread = (k.flags & (PLAN_SPREAD | PLAN_ON_TOP)) != 0; t.on_top = (k.flags & PLAN_ON_TOP) != 0; t.upright = (k.flags & PLAN_UPRIGHT) != 0; t.opening = (k.flags & PLAN_OPENING) != 0; t.on_wall = (k.flags & PLAN_ON_WALL) != 0; t.on_ceiling = (k.flags & PLAN_ON_CEILING) != 0;
+    t.spread = (k.flags & (PLAN_SPREAD | PLAN_ON_TOP)) != 0; t.on_top = (k.flags & PLAN_ON_TOP) != 0; t.upright = (k.flags & PLAN_UPRIGHT) != 0; t.opening = (k.flags & PLAN_OPENING) != 0; t.on_wall = (k.flags & PLAN_ON_WALL) != 0; t.on_ceiling = (k.flags & PLAN_ON_CEILING) != 0; t.cover = (k.flags & PLAN_ON_SIDE) != 0; t.run = (k.flags & PLAN_RUN) != 0; if (const auto u = under.find(type); u != under.end()) t.tabs = u->second;
     if (const auto f = forms.find(type); f != forms.end()) { t.color = f->second.color; t.faces = f->second.faces; }
     t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0; t.w = k.w; t.l = k.l; t.h = k.h; t.step = k.step;
     for (int i = 0; k.options && i < std::min(k.option_count, 16); i++) { const PlanOption& o = k.options[i]; t.options.push_back({ s(o.key), s(o.title), s(o.unit), o.least, o.most, o.step, o.usual }); }
@@ -105,6 +109,13 @@ bool Form(const PlanForm& f, std::string* why) {
     plan::Thing t = *kinds.Find(type); t.color = l.color; t.faces = l.faces; if (!kinds.Tell(t, why)) return false;
     for (plan::Thing& o : told) if (o.type == type) { o.color = l.color; o.faces = l.faces; }
     forms[type] = l; return true;
+}
+bool Tab(const plan::Tab& t, std::string* why) { if (!kinds.Tell(t, why)) return false; std::erase_if(tabs, [&](const plan::Tab& o) { return o.id == t.id; }); tabs.push_back(t); return true; }
+bool Under(const std::string& type, const std::string& paths, std::string* why) {
+    std::vector<std::string> v; std::string s; for (char c : paths + ",") if (c == ',') { if (!s.empty()) v.push_back(s); s.clear(); } else if (c != ' ') s += c;
+    if (!kinds.Under(type, v, why)) return false;
+    for (plan::Thing& t : told) if (t.type == type) t.tabs = v;
+    under[type] = v; return true;
 }
 bool Section(const PlanSection& s, std::string* why) {
     plan::Layer l{ s.id ? s.id : "", s.title ? s.title : "", s.color & 0xFFFFFF, nullptr }; if (s.check) l.check = [fn = s.check, id = l.id] { Ask(nullptr, id, "check", [&] { fn(); }); };
@@ -169,6 +180,7 @@ static void ReadView() {
     holograms = d.top.Flag("holograms", true); cage = d.top.Flag("cage"); controls_board = d.top.Flag("controls", true); controls_world = d.top.Flag("controls_world", true); controls_build = d.top.Flag("controls_build", true); hidden.clear(); for (const std::string& l : d.top.Texts("hidden")) hidden.insert(l);
     own_bars.clear(); for (const auto& [key, v] : d.top.keys) if (key.rfind("bar.", 0) == 0) own_bars[key.substr(4)] = d.top.Texts(key);
 }
+void Trees() { if (game::CanHideTrees()) no_trees = !no_trees; else ml->Toast("Trees cannot be hidden on this version of the game"); }
 void ViewChanged() { view_dirty = true; }
 static void Load() {
     std::string text, from, why; pieces.Clear();
@@ -188,7 +200,7 @@ void Start(const std::string& f) { folder = f; home = Profile(); if (!home.empty
 void Site(uintptr_t s) {
     if (!map.empty() && (failed || kept != pieces.Changes())) Write();
     if (view_dirty) WriteView();
-    left.clear(); failed = false; tried = view_tried = 0; site = s; map.clear(); title.clear(); save.clear(); pieces.Clear(); history.Clear(); hidden_drawings.clear(); drawing = "Drawing 1"; ticks = 0;
+    left.clear(); failed = false; tried = view_tried = 0; site = s; map.clear(); title.clear(); save.clear(); pieces.Clear(); history.Clear(); taken.clear(); no_trees = false; hidden_drawings.clear(); drawing = "Drawing 1"; ticks = 0;
     std::string file, slot, name; if (!game::SiteFiles(s, &file, &slot, &name)) return;
     if (!slot.empty()) home = S(P(slot).parent_path().parent_path() / MOD); else if (home.empty()) home = Profile();
     if (home.empty()) { ml->Log(MOD, "the player's folder is not known until the game is saved once"); }

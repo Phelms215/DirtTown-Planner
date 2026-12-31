@@ -1,5 +1,6 @@
 #include "own.h"
 #include "road.h"
+#include "shape.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -15,6 +16,7 @@ static const Sort SORTS[] = {
     { "road.asphalt.6", "Two-lane road", "Paved road for two trucks to pass. Set its width before you draw it, or after.", 10, .06, .10, .2, "asphalt_m3" },
     { "road.asphalt.3", "One-lane road", "Paved driveway or service road.", 5, .06, .12, .2, "asphalt_m3" },
     { "road.gravel.5", "Gravel road", "Haul road or site access. Cheap, and handles a steeper hill.", 5, 0, .12, .15, nullptr },
+    { "road.base", "Road base", "Graded and covered with crushed stone, ready to be paved. A circle of it is the start of a roundabout.", 10, 0, .10, .3, nullptr },
 };
 static const Sort* Of(const char* type) { for (const Sort& s : SORTS) if (!strcmp(s.type, type)) return &s; return nullptr; }
 static double Ground(double x, double z) { return api->Ground(x, z); }
@@ -86,14 +88,50 @@ static int PadNeeds(const PlanPiece* p, PlanNeed* out, int most) {
     road::Strip(Ground, PAD, p->at[0] - s, p->at[1], p->at[2] - c, p->at[0] + s, p->at[1], p->at[2] + c, &d); Put(out, most, &n, "dig_m3", d.dig); Put(out, most, &n, "fill_m3", d.fill); return n;
 }
 
+// ---- parking lots: level, a bit above the highest ground, on crushed stone. The stalls are lines on top of one
+struct Lot { const char *type, *title, *about; double thick, stone; const char* top; unsigned color; };
+static const Lot LOTS[] = {
+    { "site.parking.asphalt", "Parking lot, asphalt", "Drag it from corner to corner. Put stalls and curbs on it afterwards.", .08, .2, "asphalt_m3", 0x4A4A4E },
+    { "site.parking.concrete", "Parking lot, concrete", "Drag it from corner to corner. Holds up under heavy trucks.", .15, .15, "concrete_m3", 0xB8B8B0 },
+    { "site.parking.gravel", "Parking lot, gravel", "Drag it from corner to corner. The cheap one, for a yard.", 0, .2, nullptr, 0x988E7C },
+};
+static const Lot* LotOf(const char* type) { for (const Lot& l : LOTS) if (!strcmp(l.type, type)) return &l; return nullptr; }
+static int LotPlace(PlanPiece* p, char*, int) {
+    double s[3], high = -1e9; if (!api->Size(p, s)) return 1; const double c = std::cos(p->yaw), n = std::sin(p->yaw);
+    for (int i = -4; i <= 4; i++) for (int j = -4; j <= 4; j++) if (const double a = i * s[0] / 8, b = j * s[1] / 8, y = Ground(p->at[0] + a * c + b * n, p->at[2] - a * n + b * c); std::isfinite(y)) high = std::max(high, y);
+    if (high > -1e8) p->at[1] = high + .05 - s[2]; return 1;
+}
+static int LotNeeds(const PlanPiece* p, PlanNeed* out, int most) {
+    const Lot* l = LotOf(p->type); double s[3]; int n = 0; if (!l || !api->Size(p, s)) return 0; const double area = s[0] * s[1]; if (l->top) Put(out, most, &n, l->top, area * l->thick); Put(out, most, &n, "gravel_m3", area * l->stone);
+    road::Dirt d; const double a = std::sin(p->yaw) * s[1] / 2, b = std::cos(p->yaw) * s[1] / 2; road::Strip(Ground, s[0], p->at[0] - a, p->at[1], p->at[2] - b, p->at[0] + a, p->at[1], p->at[2] + b, &d); Put(out, most, &n, "dig_m3", d.dig); Put(out, most, &n, "fill_m3", d.fill); return n;
+}
+static int LotFacts(const PlanPiece* p, PlanFact* out, int most) { double s[3]; int n = 0; if (!api->Size(p, s)) return 0; char t[64]; snprintf(t, sizeof t, "%.0f m2, about %d cars", s[0] * s[1], (int)(s[0] * s[1] / 28)); Say(out, most, &n, "Area", t); return n; }
+static int Stalls(const PlanPiece* p, double s[3], double* each) { if (!api->Size(p, s)) return 0; *each = api->Option(p, "stall"); return std::max(1, (int)std::floor(s[0] / std::max(1., *each) + 1e-6)); }
+static int StallFaces(const PlanPiece* p, PlanFace* out, int most) {
+    double s[3], each; const int n = Stalls(p, s, &each); if (!n) return 0; Faces f{ out, most }; const double w = n * each / 2, l = s[1] / 2, y = .02; for (int i = 0; i <= n; i++) f.Level(-w + i * each - .05, -w + i * each + .05, -l, l, y); f.Level(-w, w, l - .1, l, y); return f.n;
+}
+static int StallNeeds(const PlanPiece* p, PlanNeed* out, int most) { double s[3], each; int k = 0; if (const int n = Stalls(p, s, &each)) Put(out, most, &k, "paint_m", (n + 1) * s[1] + n * each); return k; }
+static int StallFacts(const PlanPiece* p, PlanFact* out, int most) { double s[3], each; int k = 0; const int n = Stalls(p, s, &each); char t[64]; snprintf(t, sizeof t, "%d", n); Say(out, most, &k, "Stalls", t); return k; }
+static int CurbNeeds(const PlanPiece* p, PlanNeed* out, int most) { double s[3]; int n = 0; if (api->Size(p, s)) Put(out, most, &n, "concrete_m3", s[1] * .15 * .45); return n; }
+static void Parking() {
+    const PlanOption w = { "width", "Width", "m", 2, 60, .25, 18 }, l = { "length", "Length", "m", 2, 60, .25, 24 };
+    for (const Lot& o : LOTS) {
+        const PlanOption set[] = { w, l }; PlanKind k = {}; k.type = o.type; k.title = o.title; k.about = o.about; k.section = "site"; k.flags = PLAN_SPREAD; k.w = 18; k.l = 24; k.h = (float)(o.thick + o.stone); k.options = set; k.option_count = 2; k.place = LotPlace; k.facts = LotFacts; k.needs = LotNeeds; api->Tell(&k);
+        PlanForm f = {}; f.size = sizeof f; f.type = o.type; f.color = o.color; api->Form(&f); api->Under(o.type, "foundations/parking");
+    }
+    const PlanOption set[] = { { "width", "Width", "m", 2, 60, .25, 27 }, { "length", "Length", "m", 3, 8, .25, 5.5 }, { "stall", "Each stall", "m", 2.4, 4, .1, 2.7 } }; PlanKind k = {}; k.type = "site.stalls"; k.title = "Parking stalls"; k.about = "White lines for a row of cars. Drag it along a parking lot, as deep as a car is long. T sets how wide each is.";
+    k.section = "site"; k.flags = PLAN_SPREAD; k.w = 27; k.l = 5.5f; k.h = .02f; k.options = set; k.option_count = 3; k.facts = StallFacts; k.needs = StallNeeds; api->Tell(&k); PlanForm f = {}; f.size = sizeof f; f.type = k.type; f.color = 0xF4F4F4; f.faces = StallFaces; api->Form(&f); api->Under(k.type, "foundations/parking");
+    PlanKind c = {}; c.type = "site.curb"; c.title = "Curb"; c.about = "Concrete along a road, around a parking lot, or in a circle for the middle of a roundabout."; c.section = "site"; c.shape = PLAN_LINE; c.w = .15f; c.h = .15f; c.needs = CurbNeeds; api->Tell(&c); PlanForm g = {}; g.size = sizeof g; g.type = c.type; g.color = 0xC8C8C0; api->Form(&g); api->Under(c.type, "foundations/parking, foundations/subroad");
+}
+
 void Start(const PlannerApi* planner) {
     api = planner; if (!api) return;
     const PlanSection roads = { "roads", "Roads", 0x1F8A9E, Check }; api->Section(&roads);
     for (const Sort& s : SORTS) {
         const PlanOption width = { "width", "Width", "m", 2.5, 24, .5, s.wide }; PlanKind k = {}; k.type = s.type; k.title = s.title; k.about = s.about; k.section = "roads"; k.shape = PLAN_ROAD; k.w = (float)s.wide; k.h = (float)(s.thick + s.gravel);
-        k.options = &width; k.option_count = 1; k.route = Route; k.settle = Settle; k.facts = RoadFacts; k.needs = RoadNeeds; api->Tell(&k);
+        k.options = &width; k.option_count = 1; k.route = Route; k.settle = Settle; k.facts = RoadFacts; k.needs = RoadNeeds; api->Tell(&k); api->Under(s.type, "foundations/subroad");
     }
-    PlanKind g = {}; g.type = "site.gravel"; g.title = "Gravel pad, 3 x 3 m"; g.about = "Hard ground for a building or a yard. Drag to make it bigger."; g.section = "site"; g.w = g.l = PAD; g.h = THICK; g.needs = PadNeeds; api->Tell(&g);
-    House(api);
+    PlanKind g = {}; g.type = "site.gravel"; g.title = "Gravel pad, 3 x 3 m"; g.about = "Hard ground for a building or a yard. Drag to make it bigger."; g.section = "site"; g.w = g.l = PAD; g.h = THICK; g.needs = PadNeeds; api->Tell(&g); api->Under(g.type, "foundations/building, foundations/parking");
+    Parking(); House(api);
 }
 }

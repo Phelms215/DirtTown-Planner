@@ -44,9 +44,14 @@ static double Reach(const Wall& w, const std::vector<Wall>& all, V3 end) {
     double more = 0; for (const Wall& o : all) if (o.id != w.id && std::fabs(o.a.y - w.a.y) < .3 && std::fabs(o.way.x * w.way.z - o.way.z * w.way.x) > .1) for (const V3& e : { o.a, o.b }) if (std::hypot(e.x - end.x, e.z - end.z) < .05) more = std::max(more, o.thick / 2);
     return more;
 }
+static void Beyond(const Wall& w, const Pieces& all, const Catalog& c, double* x0, double* x1) {
+    std::vector<Wall> near_; for (const auto& [id, p] : all.All()) if (p.ends.size() == 2 && id != w.id) { const Piece& self = *all.Get(w.id); if (p.ends[0] == self.ends[0] || p.ends[1] == self.ends[0] || p.ends[0] == self.ends[1] || p.ends[1] == self.ends[1]) if (Wall o; Stands(p, all, c, &o)) near_.push_back(o); }
+    *x0 = -Reach(w, near_, w.a); *x1 = w.m + Reach(w, near_, w.b);
+}
+bool Reaching(const Wall& w, const Pieces& all, const Catalog& c, V3* from, V3* to) { if (!all.Get(w.id)) return false; double x0, x1; Beyond(w, all, c, &x0, &x1); *from = w.a + w.way * x0; *to = w.a + w.way * x1; return true; }
 static Solid WallShape(const Wall& w, const Pieces& all, const Catalog& c) {
-    Solid s; const std::vector<Hole> holes = Holes(w, all, c); std::vector<Wall> near_; for (const auto& [id, p] : all.All()) if (p.ends.size() == 2 && id != w.id) { const Piece& self = *all.Get(w.id); if (p.ends[0] == self.ends[0] || p.ends[1] == self.ends[0] || p.ends[0] == self.ends[1] || p.ends[1] == self.ends[1]) if (Wall o; Stands(p, all, c, &o)) near_.push_back(o); }
-    const double x0 = -Reach(w, near_, w.a), x1 = w.m + Reach(w, near_, w.b), t = w.thick / 2; auto At = [&](double x, double y, double side) { return V3{ w.a.x + w.way.x * x + w.way.z * side, w.a.y + y, w.a.z + w.way.z * x - w.way.x * side }; };
+    Solid s; const std::vector<Hole> holes = Holes(w, all, c); double x0, x1; Beyond(w, all, c, &x0, &x1);
+    const double t = w.thick / 2; auto At = [&](double x, double y, double side) { return V3{ w.a.x + w.way.x * x + w.way.z * side, w.a.y + y, w.a.z + w.way.z * x - w.way.x * side }; };
     for (const Strip& q : Strips(x0, x1, w.high, holes)) for (double side : { -t, t }) s.faces.push_back(Quad(At(q.from, q.low, side), At(q.to, q.low, side), At(q.to, q.high, side), At(q.from, q.high, side)));
     s.faces.push_back(Quad(At(x0, w.high, -t), At(x1, w.high, -t), At(x1, w.high, t), At(x0, w.high, t)));
     for (double x : { x0, x1 }) s.faces.push_back(Quad(At(x, 0, -t), At(x, 0, t), At(x, w.high, t), At(x, w.high, -t)));
@@ -60,10 +65,40 @@ static Solid WallShape(const Wall& w, const Pieces& all, const Catalog& c) {
     }
     return s;
 }
+// ---- what covers a side of a wall
+bool Behind(const Thing& t, const Piece& p, const Pieces& all, const Catalog& c, Wall* out, double* side) {
+    if (!t.cover) return false; const double s = std::sin(p.yaw), k = std::cos(p.yaw); double best = .08;
+    for (const auto& [id, o] : all.All()) if (Wall w; Stands(o, all, c, &w)) {
+        const double to = s * w.way.z - k * w.way.x, off = w.Off(p.at[0], p.at[2]), x = w.Along(p.at[0], p.at[2]); if (std::fabs(to) < .98 || x < 0 || x > w.m || std::fabs(p.at[1] - w.a.y) > .3) continue;
+        if (const double d = std::fabs(off * (to > 0 ? 1 : -1) - w.thick / 2 - Extent(t, p).l / 2); d < best) { best = d; *out = w; *side = to > 0 ? 1 : -1; }
+    }
+    return best < .08;
+}
+void Band(const Thing& t, const Piece& p, const Wall& w, double* low, double* high) { const double from = Set(t, p, "from"), up = Set(t, p, "up"); *high = up > .05 ? std::min(up, w.high) : w.high; *low = std::clamp(from, 0., std::max(0., *high - .1)); }
+// It ends where the next wall begins on the inside of a corner, and goes around it on the outside
+static double End(const Wall& w, const std::vector<Wall>& near_, V3 end, V3 on, double thick, double side) {
+    double more = 0; for (const Wall& o : near_) for (int i = 0; i < 2; i++) {
+        const V3 e = i ? o.b : o.a, far_ = i ? o.a : o.b; if (std::hypot(e.x - end.x, e.z - end.z) > .05) continue;
+        const V3 d = far_ - e; const double to = (d.x * w.way.z - d.z * w.way.x) * side; if (std::fabs(to) < .1 * o.m) { if (d.x * on.x + d.z * on.z > 0) return 0; continue; }      // it goes straight on
+        more = to > 0 ? -o.thick / 2 : o.thick / 2 + thick; if (to > 0) return more;
+    }
+    return more;
+}
+static Solid CoverShape(const Thing& t, const Piece& p, const Wall& w, double side, const Pieces& all, const Catalog& c) {
+    Solid s; const std::vector<Hole> holes = Holes(w, all, c); std::vector<Wall> near_; for (const Wall& o : Walls(all, c)) if (o.id != w.id && std::fabs(o.a.y - w.a.y) < .3) near_.push_back(o);
+    const double l = Extent(t, p).l, in = w.thick / 2 * side, out = (w.thick / 2 + l) * side; double low, high; Band(t, p, w, &low, &high); const double x0 = -End(w, near_, w.a, w.way * -1, l, side), x1 = w.m + End(w, near_, w.b, w.way, l, side);
+    auto At = [&](double x, double y, double off) { return V3{ w.a.x + w.way.x * x + w.way.z * off, w.a.y + y, w.a.z + w.way.z * x - w.way.x * off }; }; auto Q = [&](double a, double b, double y0, double y1, double off) { s.faces.push_back(Quad(At(a, y0, off), At(b, y0, off), At(b, y1, off), At(a, y1, off))); };
+    for (const Strip& q : Strips(x0, x1, w.high, holes)) if (const double y0 = std::max(low, q.low), y1 = std::min(high, q.high); y1 > y0 + 1e-4) Q(q.from, q.to, y0, y1, out);
+    s.faces.push_back(Quad(At(x0, high, in), At(x1, high, in), At(x1, high, out), At(x0, high, out))); for (double x : { x0, x1 }) s.faces.push_back(Quad(At(x, low, in), At(x, low, out), At(x, high, out), At(x, high, in)));
+    Edges(&s, At(x0, low, out), At(x1, low, out), At(x1, high, out), At(x0, high, out));
+    for (const Hole& h : holes) if (const double y0 = std::max(low, h.low), y1 = std::min(high, h.high); y1 > y0 + .01) Edges(&s, At(h.from, y0, out), At(h.to, y0, out), At(h.to, y1, out), At(h.from, y1, out));
+    return s;
+}
 Solid Shape3(const Piece& p, const Pieces& all, const Catalog& c) {
     Solid s; const Thing* t = c.Find(p.type); if (!t) return s;
     if (Wall w; Stands(p, all, c, &w)) return WallShape(w, all, c);
     if (!p.ends.empty()) return s;
+    if (Wall w; t->cover) if (double side; Behind(*t, p, all, c, &w, &side)) return CoverShape(*t, p, w, side, all, c);
     if (t->faces) {
         for (const Face& f : t->faces(p)) {
             V3 q[4]; for (int i = 0; i < 4; i++) q[i] = Turned(f.p[i][0], f.p[i][1], f.p[i][2], p);
@@ -117,6 +152,7 @@ bool Cast(const Ray& r, const Pieces& all, const Catalog& c, const Ground& g, do
             for (size_t i = 0; i + 1 < v.size(); i++) if (Beside(r, { v[i].x, v[i].y, v[i].z }, { v[i + 1].x, v[i + 1].y, v[i + 1].z }, &away) < std::max(.08, t->w / 2) + away * .006) { out = r.way * -1; Take(id); }
             continue;
         }
+        if (t->cover) { for (const Face& f : Shape3(p, all, c).faces) { V3 q[4]; for (int i = 0; i < 4; i++) q[i] = { f.p[i][0], f.p[i][1], f.p[i][2] }; if (Triangle(r, q[0], q[1], q[2], &away, &out) || Triangle(r, q[0], q[2], q[3], &away, &out)) Take(id); } continue; }
         if (t->faces) {
             for (const Face& f : t->faces(p)) { V3 q[4]; for (int i = 0; i < 4; i++) q[i] = Turned(f.p[i][0], f.p[i][1], f.p[i][2], p); if (Triangle(r, q[0], q[1], q[2], &away, &out) || Triangle(r, q[0], q[2], q[3], &away, &out)) Take(id); }
             continue;

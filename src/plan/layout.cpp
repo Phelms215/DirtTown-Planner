@@ -5,7 +5,7 @@
 
 namespace plan {
 static constexpr double PI = 3.14159265358979;
-const char* const POINT = "plan.point";
+const char* const POINT = "plan.point"; const char* const SITE = "plan.site";
 
 // ---- things
 static double OnGrid(double size, double v) { return std::lround(size * 4) % 2 == 0 ? std::round(v * 4) / 4 : (std::floor(v * 4) + 0.5) / 4; }      // an edge always lies on a quarter metre
@@ -71,7 +71,7 @@ Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, c
     if (t.shape == Shape::road) join = std::max(join, Wide(t, draft) / 2);
     auto Join = [&](Dot& d, uint32_t* piece, uint32_t* line, double* y) {      // at a point of its own section, anything that stands there when it is a line, or anywhere along one of its own sort
         double best = join; Dot to = d;
-        for (const auto& [i, p] : pieces) if (p.ends.empty() && (p.type == POINT ? p.layer == t.layer : t.shape == Shape::line)) if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < best) { best = a; *piece = i; to = { p.at[0], p.at[2] }; *y = p.type == POINT ? p.at[1] : NAN; }
+        for (const auto& [i, p] : pieces) if (p.ends.empty() && p.type != SITE && (p.type == POINT ? p.layer == t.layer : t.shape == Shape::line)) if (const double a = std::hypot(p.at[0] - d.x, p.at[2] - d.z); a < best) { best = a; *piece = i; to = { p.at[0], p.at[2] }; *y = p.type == POINT ? p.at[1] : NAN; }
         if (!*piece) for (const auto& [i, p] : pieces) if (p.ends.size() == 2 && p.type == t.type) {
             const Piece &a = pieces.at(p.ends[0]), &b = pieces.at(p.ends[1]); const double ux = b.at[0] - a.at[0], uz = b.at[2] - a.at[2], s = std::clamp(((d.x - a.at[0]) * ux + (d.z - a.at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.), x = a.at[0] + ux * s, z = a.at[2] + uz * s;
             if (const double far_ = std::hypot(x - d.x, z - d.z); far_ < best) { best = far_; *line = i; to = { x, z }; *y = a.at[1] + (b.at[1] - a.at[1]) * s; }

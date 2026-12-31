@@ -133,11 +133,15 @@ bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, f
 
 // ---- undo
 void History::Begin(const Pieces& all) { start = all.All(); }
-bool History::End(const Pieces& all) {
+History::Step History::Changed(const Pieces& all) const {
     Step s; const auto& now = all.All();
     for (const auto& [id, p] : start) if (const auto i = now.find(id); i == now.end()) s[id] = { true, false, p, {} }; else if (!(i->second == p)) s[id] = { true, true, p, i->second };
     for (const auto& [id, p] : now) if (!start.count(id)) s[id] = { false, true, {}, p };
-    start.clear(); if (s.empty()) return false;
+    return s;
+}
+void History::Cancel(Pieces& all) { for (const auto& [id, w] : Changed(all)) if (!w.had) all.Remove(id); for (const auto& [id, p] : start) if (const Piece* now = all.Get(id); !now || !(*now == p)) all.Put(p); start.clear(); }
+bool History::End(const Pieces& all) {
+    Step s = Changed(all); start.clear(); if (s.empty()) return false;
     done.push_back(std::move(s)); undone.clear(); if (done.size() > 100) done.erase(done.begin());
     return true;
 }

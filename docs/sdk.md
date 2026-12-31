@@ -15,7 +15,7 @@ Name it `<anything>.planner.toml` and put it in your mod's folder. Planner looks
 What is wrong in a file is left out, and `mods/modloader.log` says what and why ("planner: left out: ...").
 
 ```toml
-[[section]]                      # a heading in the list, with its own switch and colour
+[[section]]                      # a heading in the list, with its own switch and color
 id = "mymod"
 title = "My mod"
 color = "#3c9a8c"
@@ -25,7 +25,7 @@ type = "mymod.pump"              # your own id. The same as another one's replac
 title = "Booster pump"
 about = "Pushes water uphill. Put one on every long climb."
 section = "mymod"
-size = [1.6, 2.0, 1.4]           # metres: wide, long, high
+size = [1.6, 2.0, 1.4]           # meters: wide, long, high
 free = true
 model = "models/pump.mesh"       # in your mod's folder. Without it: a frame of its size
 needs = ["booster_pump 1", "concrete_m3 0.6"]
@@ -41,32 +41,45 @@ booster_pump = ["Booster pump", 5200]      # name, and about what one costs in d
 | `section` | yours, or another one: `roads`, `buildings` and `site` are always there |
 | `shape` | `"thing"` stands in one spot (when you leave it out), `"line"` runs from one piece to another, `"road"` is a wide strip on the ground |
 | `size` | a thing: wide, long, high. A line: how thick. A road: how wide |
-| `needs` | what building one takes: `"item amount"`, or `"item amount m"` for each metre of a line or road |
+| `needs` | what building one takes: `"item amount"`, or `"item amount m"` for each meter of a line or road |
 | `free = true` | any spot and any angle. Without it a thing keeps to the ground's 25 cm grid and quarter turns |
-| `step` | dragging makes a row with one at least every so many metres. Without it they stand side by side |
+| `step` | dragging makes a row with one at least every so many meters. Without it they stand side by side |
 | `link` | a line that goes between them when the player drags a row |
 | `hidden = true` | not in the list. Only code adds it |
 | `color` | its own, such as `"#d8c090"`. Without it: its section's |
 | `options` | what the player can set: `["amps, Fuse, A, 5, 30, 5, 15"]` is key, title, unit, least, most, step, usual |
 | `spread = true` | drawn from corner to corner, like a foundation |
 | `upright = true` | a line that stands like a wall. `size` is its thickness, 0 and its height |
-| `on` | where it goes: `"wall"` hangs on one, `"opening"` goes in one and leaves a hole, `"ceiling"` hangs below one, `"top"` lies on the walls |
+| `on` | where it goes: `"wall"` hangs on one, `"opening"` goes in one and leaves a hole, `"ceiling"` hangs below one, `"top"` lies on the walls, `"side"` covers one side of a wall and leaves its openings free |
+| `run = true` | a line that goes through a building in 3D: along walls, floors and ceilings, with square corners, such as a pipe or a wire |
 
 An option called `width`, `length` or `height` is the size of the piece, and `sill` is how high an opening starts.
 
-A hot bar for building in 3D is a few lines as well:
+### Its place in the 3D menu
+The menu has two rows of tabs. Say under which ones your things go; the same thing may be under several:
 ```toml
-[[bar]]
-id = "mymod.parts"
-title = "My parts"
-slots = ["mymod.outlet", "mymod.lamp", "building.wall"]      # at most nine, of any mod
+[[tab]]
+id = "mymod"                     # the upper row
+title = "My mod"
+order = 100                      # Planner's own are 10, 20, 30 and 90
+[[tab]]
+id = "mymod/pumps"               # the lower row, under it
+title = "Pumps"
+order = 1
+
+[[kind]]
+type = "mymod.pump"
+tabs = ["mymod/pumps", "site/lots"]
 ```
+A tab with nothing in it is not shown. Without `tabs` a thing is under a tab with its section's name. Planner's own tabs are `foundations` (`subroad`,
+`building`, `parking`), `exterior` (`walls`, `inside_walls`, `windows`, `doors`, `stairs`, `facades`, `floors`, `roofs`), `interior` (`walls`, `doors`, `stairs`,
+`floors`, `finish`) and `site` (`fences`, `lights`, `lots`, `marks`). In the layers a thing goes with its first tab.
 
 A thing that is square, at most 20 cm high, not `free` and without a `step` is a **pad**: dragging makes a bigger one, all at one height, and other
 things stand on it. A line or road from a text file goes straight along the ground from click to click. For anything smarter, use code.
 
-`model` and `solid` are `.mesh` files as the game loads them, standing on 0, facing +z, in metres. `model` is the thing as thin bright bars: that is the
-wire cage, and the edges of the solid look. `solid` is the same thing with closed faces, which Planner draws see-through. Use one strong colour, and make
+`model` and `solid` are `.mesh` files as the game loads them, standing on 0, facing +z, in meters. `model` is the thing as thin bright bars: that is the
+wire cage, and the edges of the solid look. `solid` is the same thing with closed faces, which Planner draws see-through. Use one strong color, and make
 faces that are seen from both sides. `tools/models.py` makes Planner's that way.
 
 ## 2. Blueprints
@@ -128,15 +141,21 @@ A road with an option called `width` is drawn that wide.
 ### Building in 3D
 Everything you add can be placed in 3D as it is. These flags of a `PlanKind` say how it goes there, the same as in a text file: `PLAN_SPREAD`,
 `PLAN_UPRIGHT`, `PLAN_OPENING`, `PLAN_ON_WALL`, `PLAN_ON_CEILING`, `PLAN_ON_TOP`. All of this section came with version 3.
+`PLAN_ON_SIDE`, which covers one side of a wall, and `PLAN_RUN`, a line along walls and floors, came with version 4, and so did the tabs:
+```cpp
+if (planner->version >= 4) { planner->Tab("mymod", "My mod", 100); planner->Tab("mymod/pumps", "Pumps", 1); planner->Under("mymod.line", "mymod/pumps, site/lots"); }
+```
+`Under` works for any kind there is, also one from your text file.
 
-`Form` says what a kind looks like when that is no box: a colour, and a function that gives its sides for what the player set. Roofs do it so.
+`Form` says what a kind looks like when that is no box: a color, and a function that gives its sides for what the player set. Roofs do it so.
 ```cpp
 PlanForm f = {}; f.size = sizeof f; f.type = "mymod.dormer"; f.color = 0xB04030; f.faces = Faces;   planner->Form(&f);
 ```
 `Size(&piece, s)` is how wide, long and high a piece is as the player set it, and `Openings(wall, out, most)` the doors and windows in a wall: take them
 off what the wall needs.
 
-### Hot bars
+### Tools of your own in the menu
+A bar of up to nine places, under the tab "Tools".
 ```cpp
 const PlanSlot slots[] = { { nullptr, "mymod.outlet" }, { "Tape measure", nullptr, nullptr, 0xE0B020 } };
 PlanBar b = {}; b.size = sizeof b; b.id = "mymod.bar"; b.title = "Electric"; b.flags = PLAN_BAR_BUILD;
@@ -144,7 +163,7 @@ b.slots = slots; b.slot_count = 2; b.aim = Aim; b.use = Use;   planner->Bar(&b);
 ```
 A slot with a `type` is a kind, and Planner does the placing. A slot with only a `title` is **a tool of yours**: while it is in hand `aim` is asked for each
 picture, with the place the player points at. Draw there with `Sketch`, and write what the player should read. `use` is a click, `turn` is `R`. What `use`
-changes in the plan is one undo. The player can put other things on a bar; your tools stay where they are. Call `Bar` again to change it, for instance
+changes in the plan is one undo. Call `Bar` again to change it, for instance
 the few letters in a slot's corner.
 
 `PLAN_BAR_WORLD` is a bar out in the world, on foot, for tools of any kind: `ShowBar(id, 1)` shows it and `Pick(id, slot)` says which slot is in hand.
@@ -170,6 +189,34 @@ for (int i = 0; i < n && i < 256; i++) if (pumps[i].state == PLAN_PLANNED) { ...
 ```
 A line or road has the ids of its two ends in `ends`. The plain points a line or road runs through are pieces too, of the type `plan.point`.
 `Piece(id, &p)` reads one of them, and returns 0 when it is gone. `Changes()` goes up whenever anything changes, so ask for the pieces again only then.
+
+### Build what is planned
+For a mod that puts up the real thing, piece by piece. Most of this came with version 4: ask `planner->version >= 4` first.
+
+* **Where it stands.** `sdk/planner.h` says for each sort of kind what `at` and `yaw` mean. In short: `at` is the middle of the piece's foot, at the height
+  of its underside. The top of a foundation is `at[1]` plus its height, a floor lies on the walls at `at[1]`, and a window's `at[1]` has the sill in it.
+* **A wall** has no place of its own. `Line(id, from, to)` gives its foot from one end to the other, as Planner draws it. Where two walls meet, both reach
+  through the corner. `Size` gives its thickness, length and height, and `Openings` its doors and windows.
+* **Any shape.** `Faces(id, out, most)` gives the sides of a piece on the map: a wall with its holes, the slopes of a roof. It returns how many there are.
+* **What the player set.** `Kinds` lists the options of each kind, and `Option(&piece, key)` reads one, such as `pitch`.
+* **Your own hologram.** `TakeOver(id, 1)` tells Planner that you draw this piece. It then leaves its own hologram out, on foot and in 3D. The board and the
+  materials stay. This is not saved: say it again after a map was opened. When the piece is built, use `SetState` as always.
+
+```cpp
+double from[3], to[3], s[3]; PlanPiece wall;
+if (planner->Piece(id, &wall) && planner->Line(id, from, to) && planner->Size(&wall, s)) { ... s[2] is how high it is ... }
+```
+Planner does not know which side of a wall is outdoors. `sdk/example` has a tool that reads a wall this way.
+
+### Sites
+A site is a rectangle on the map with a name. The player draws it on the board and opens it in 3D, to build on that piece of ground only. Version 4 as well.
+```cpp
+PlanSite lot = { 0, "Lot 4", { x0, z0 }, { x1, z1 } };   uint32_t id = planner->SetSite(&lot);      // id 0 makes a new one
+planner->OpenSite(id);                                    // the player is over it, building
+```
+`Sites` lists them, `SetSite` with an id changes one, `RemoveSite` takes one away and leaves what is planned on it. `SiteOpen` is the one the player
+is building on. If the `use` of a hot bar tool changes something outside the border then, all it did with that click is taken back.
+A site is no piece: `Pieces` does not list it.
 
 ### Add to it
 ```cpp
@@ -208,4 +255,4 @@ price from the text files counts.
 
 ## What stays the same
 `PlannerGet(1)` keeps giving you this table. Newer versions only add to its end, and `version` in it says how much is there: 2 since Planner 0.1.1, which
-brought `Move`, and 3 since 0.2.0, with building in 3D and hot bars.
+brought `Move`, 3 since 0.2.0, with building in 3D and hot bars, and 4 since 0.3.0, with sites, `Faces`, `Line` and `TakeOver`.

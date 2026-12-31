@@ -21,8 +21,11 @@ bool Stands(const Piece& p, const Pieces& all, const Catalog& c, Wall* out);    
 std::vector<Wall> Walls(const Pieces& all, const Catalog& c);
 struct Hole { uint32_t id; double from, to, low, high; };         // along the wall, and up from its foot
 bool Fits(const Wall& w, const Thing& t, const Piece& p, Hole* out);      // is this opening in this wall
+bool Reaching(const Wall& w, const Pieces& all, const Catalog& c, V3* from, V3* to);      // its foot from one end to the other as it is drawn: through the corner where it meets another
 std::vector<Hole> Holes(const Wall& w, const Pieces& all, const Catalog& c, uint32_t but = 0);
 
+bool Behind(const Thing& t, const Piece& p, const Pieces& all, const Catalog& c, Wall* w, double* side);      // the wall that this one covers. side: 1 or -1, which side of it
+void Band(const Thing& t, const Piece& p, const Wall& w, double* low, double* high);      // from what height to what height it covers it: its options "from" and "up", 0 for all of it
 struct Edge { V3 a, b; };
 struct Solid { std::vector<Face> faces; std::vector<Edge> edges; };       // in the world
 Solid Shape3(const Piece& p, const Pieces& all, const Catalog& c);        // a box of its size, a wall with its openings, or what its mod says

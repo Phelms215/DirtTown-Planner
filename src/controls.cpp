@@ -37,10 +37,10 @@ void Draw(Where w, float x, float y) {
         }
         if (build) {
             paper::Sub("Flying"); Row("W A S D", "Fly"); Row("Space / Shift", "Up, down"); Row("Ctrl", "Faster");
-            paper::Sub("The bar"); Row("1 to 9, wheel", "Take one in hand"); Row("0", "Empty hand"); Row("Tab", "The next bar"); Row("E", "All there is, to put on the bar"); Row("Middle click", "Take the same as what you look at");
-            paper::Sub("Building"); Row("Left click", "Put it there"); Row("Left drag", "From corner to corner, or a row"); Row("Right click", "Stop. Again: empty hand"); Row("R", "Turn it"); Row("T", "Pick what to change"); Row("Ctrl + wheel", "Change it"); Row("Alt", "Do not straighten");
+            paper::Sub("The menu"); Row("Q", "The next tab, upper row"); Row("Tab", "The next tab, lower row"); Row("1 to 9, wheel", "Take one in hand"); Row("0", "Empty hand"); Row("E", "Mouse on the menu, or crosshair"); Row("Right button held", "Look around with the mouse free"); Row("Middle click", "Take the same as what you look at");
+            paper::Sub("Building"); Row("Left click", "Put it there"); Row("Left drag", "From corner to corner, or a row"); Row("G", "Line, rectangle, circle or arc"); Row("Right click", "Stop. Again: empty hand"); Row("R", "Turn it"); Row("T", "Pick what to change"); Row("Ctrl + wheel", "Change it"); Row("Alt", "Do not straighten");
             paper::Sub("With an empty hand"); Row("Left click", "Move it"); Row("X", "Remove it");
-            paper::Sub("Always"); Row("PgUp / PgDn", "Storeys"); Row("M", "Materials"); Row("Ctrl + Z / Y", "Undo, redo"); Row("Escape", "Stop building");
+            paper::Sub("Always"); Row("Ctrl + Z / Y", "Undo, redo"); Row("F", "Move what really stands on the map"); Row("L", "Layers"); Row("M", "Materials"); Row("PgUp / PgDn", "Stories"); Row("V", host::no_trees ? "Show the trees" : "Hide the trees"); Row("Escape", "Stop building");
             Row(Name("open"), "The board"); Row(Name("controls"), "Hide this list");
         } else {
         Row(Name("open"), board ? "Close Planner" : "Open Planner"); Row(Name("holograms"), host::holograms ? "Hide holograms" : "Show holograms"); if (!board) Row(Name("build"), "Build in 3D"); Row(Name("controls"), "Hide this list"); }

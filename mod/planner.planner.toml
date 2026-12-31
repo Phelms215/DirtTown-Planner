@@ -1,6 +1,6 @@
 # The part of Planner's own list that needs no code. Roads, the gravel pad and the parts of a building are in src/own, through the SDK.
 # Everything else in the list comes from other mods, with a file like this one or from code: docs/sdk.md.
-# Sizes are metres: [wide, long, high]. Prices are rough, for the estimate only.
+# Sizes are meters: [wide, long, high]. Prices are rough, for the estimate only.
 
 [[section]]
 id = "roads"
@@ -16,6 +16,7 @@ title = "Site"
 color = "#8a3c96"
 [[kind]]
 type = "building.house"
+tabs = ["site/lots"]
 title = "House lot, 8 x 6 m"
 about = "Marks where a house goes. Other mods can plan up to it."
 section = "buildings"
@@ -26,6 +27,7 @@ free = true
 step = 20
 [[kind]]
 type = "building.shop"
+tabs = ["site/lots"]
 title = "Shop, 14 x 9 m"
 about = "Marks where a shop or a workshop goes."
 section = "buildings"
@@ -36,6 +38,7 @@ free = true
 step = 24
 [[kind]]
 type = "building.large"
+tabs = ["site/lots"]
 title = "Large building, 30 x 20 m"
 about = "Marks where a warehouse or a plant goes."
 section = "buildings"
@@ -45,6 +48,7 @@ solid = "models/building.large.solid.mesh"
 free = true
 [[kind]]
 type = "site.fence"
+tabs = ["site/fences"]
 title = "Chain link fence, 3 m"
 about = "Drag it around a site. Panels join end to end."
 section = "site"
@@ -55,6 +59,7 @@ free = true
 needs = ["fence_panel 1"]
 [[kind]]
 type = "site.gate"
+tabs = ["site/fences"]
 title = "Gate, 6 m"
 about = "Leave a gap in the fence for one, wide enough for a truck."
 section = "site"
@@ -65,6 +70,7 @@ free = true
 needs = ["fence_gate 1"]
 [[kind]]
 type = "site.streetlight"
+tabs = ["site/lights", "foundations/parking"]
 title = "Street light, 8 m"
 about = "Drag a row of them along a road."
 section = "site"
@@ -76,6 +82,7 @@ step = 30
 needs = ["street_light 1", "concrete_m3 0.5"]
 [[kind]]
 type = "site.marker"
+tabs = ["site/marks"]
 title = "Marker"
 about = "A stake to mark a spot. Give it a name on the right."
 section = "site"
@@ -84,15 +91,135 @@ model = "models/site.marker.mesh"
 solid = "models/site.marker.solid.mesh"
 free = true
 
-# the hot bar one starts with while building in 3D
-[[bar]]
-id = "building"
+[[kind]]
+type = "site.wheelstop"
+tabs = ["foundations/parking"]
+title = "Wheel stop"
+about = "At the head of a stall, so a car does not roll too far. Drag a row of them."
+section = "site"
+size = [1.8, 0.15, 0.12]
+free = true
+color = "#d8c840"
+needs = ["concrete_m3 0.03"]
+[[kind]]
+type = "site.bollard"
+tabs = ["foundations/parking", "site/fences"]
+title = "Bollard"
+about = "A steel post that keeps cars off a door or a hydrant. Drag a row of them."
+section = "site"
+size = [0.17, 0.17, 1.1]
+free = true
+step = 1.5
+color = "#e0c020"
+needs = ["bollard 1", "concrete_m3 0.1"]
+[[kind]]
+type = "site.dumpster"
+tabs = ["foundations/parking"]
+title = "Dumpster pad, 3.6 x 3 m"
+about = "Concrete for a dumpster, out of the way of the cars."
+section = "site"
+size = [3.6, 3, 0.15]
+color = "#b0b0a8"
+needs = ["concrete_m3 1.62", "gravel_m3 1.1"]
+
+# The two rows of tabs while building in 3D. A tab with nothing in it does not show. Power, Data, Water, Gas and the rest inside a building come with the mods that
+# know about them. order: the least comes first
+[[tab]]
+id = "foundations"
+title = "Foundations"
+order = 10
+[[tab]]
+id = "foundations/subroad"
+title = "Subroad"
+order = 1
+[[tab]]
+id = "foundations/building"
 title = "Building"
-slots = ["building.foundation", "building.wall", "building.wall.inside", "building.door", "building.window", "building.door.garage", "building.floor", "building.roof.gable", "building.roof.hip"]
-[[bar]]
+order = 2
+[[tab]]
+id = "foundations/parking"
+title = "Parking lot"
+order = 3
+[[tab]]
+id = "exterior"
+title = "Exterior"
+order = 20
+[[tab]]
+id = "exterior/walls"
+title = "Outside walls"
+order = 1
+[[tab]]
+id = "exterior/inside_walls"
+title = "Inside walls"
+order = 2
+[[tab]]
+id = "exterior/windows"
+title = "Windows"
+order = 3
+[[tab]]
+id = "exterior/doors"
+title = "Doors"
+order = 4
+[[tab]]
+id = "exterior/stairs"
+title = "Stairs"
+order = 5
+[[tab]]
+id = "exterior/facades"
+title = "Facades"
+order = 6
+[[tab]]
+id = "exterior/floors"
+title = "Floors"
+order = 7
+[[tab]]
+id = "exterior/roofs"
+title = "Roofs"
+order = 8
+[[tab]]
+id = "interior"
+title = "Interior"
+order = 30
+[[tab]]
+id = "interior/walls"
+title = "Walls"
+order = 1
+[[tab]]
+id = "interior/doors"
+title = "Doors"
+order = 2
+[[tab]]
+id = "interior/stairs"
+title = "Stairs"
+order = 3
+[[tab]]
+id = "interior/floors"
+title = "Floors"
+order = 4
+[[tab]]
+id = "interior/finish"
+title = "Finishes"
+order = 5
+[[tab]]
 id = "site"
 title = "Site"
-slots = ["site.gravel", "road.asphalt.6", "road.gravel.5", "site.fence", "site.gate", "site.streetlight", "site.marker"]
+order = 90
+[[tab]]
+id = "site/fences"
+title = "Fences"
+order = 1
+[[tab]]
+id = "site/lights"
+title = "Lights"
+order = 2
+[[tab]]
+id = "site/lots"
+title = "Lots"
+order = 3
+[[tab]]
+id = "site/marks"
+title = "Marks"
+order = 4
 
 # what things are called and about cost, in dollars
 [items]
@@ -106,7 +233,7 @@ siding_m2 = ["Siding, m2", 24]
 insulation_m2 = ["Insulation, m2", 9]
 shingles = ["Shingles, bundle", 36]
 underlayment_m2 = ["Roof underlayment, m2", 2]
-door = ["Door with frame", 280]
+door = ["Front door with frame", 280]
 window = ["Window", 340]
 garage_door = ["Garage door", 1100]
 asphalt_m3 = ["Asphalt, m3", 220]
@@ -117,3 +244,36 @@ fill_m3 = ["Dirt to fill, m3", 0]
 fence_panel = ["Fence panel, 3 m", 90]
 fence_gate = ["Gate, 6 m", 850]
 street_light = ["Street light", 2400]
+lumber_2x12 = ["Lumber 2x12, 16 ft", 33]
+stair_tread = ["Stair tread, 4 ft", 14]
+rebar_m = ["Rebar, m", 2]
+concrete_block = ["Concrete block, 8 in", 2.5]
+window_double = ["Double window", 620]
+window_triple = ["Triple window", 980]
+window_slider = ["Sliding window", 380]
+window_m2 = ["Fixed glass, m2", 260]
+door_side = ["Side door with frame", 320]
+door_security = ["Security door, steel, with frame", 650]
+door_double = ["Double door with frame", 780]
+door_french = ["French doors", 1150]
+door_slider = ["Sliding glass door", 990]
+door_glass = ["Glass door, commercial", 1400]
+door_sidelights = ["Front door with side windows", 1250]
+door_inside = ["Inside door with frame", 140]
+door_closet = ["Closet doors", 210]
+door_barn = ["Barn door with rail", 320]
+garage_door_double = ["Double garage door", 1850]
+rollup_door = ["Roll-up door", 3400]
+railing_m = ["Railing, m", 65]
+brick_m2 = ["Brick, m2", 95]
+stone_m2 = ["Stone veneer, m2", 140]
+stucco_m2 = ["Stucco, m2", 45]
+wood_siding_m2 = ["Wood siding, m2", 58]
+metal_panel_m2 = ["Metal panels, m2", 52]
+tile_m2 = ["Wall tile, m2", 48]
+wood_panel_m2 = ["Wood panels, m2", 36]
+awning = ["Awning", 850]
+sign_m2 = ["Sign, m2", 420]
+column = ["Porch column", 190]
+bollard = ["Bollard", 160]
+paint_m = ["Line paint, m", 1]

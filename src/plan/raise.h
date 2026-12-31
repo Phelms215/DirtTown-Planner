@@ -14,6 +14,7 @@ Area Between(const Thing& t, V3 a, V3 b, float yaw);              // the rectang
 bool Whole(const Wall& w, const Pieces& all, const Catalog& c, Area* out);      // around all walls that hang together with this one, at the height of their top. Its length is the longer side
 // Each of these gives a piece its place, or says why it cannot be there
 bool Seat(const Thing& t, Piece* p, const Wall& w, double along, const Pieces& all, const Catalog& c, std::string* why);      // an opening
+bool Cover(const Thing& t, Piece* p, const Wall& w, double side, const Pieces& all, const Catalog& c, std::string* why);      // over one side of a wall, 1 or -1
 bool Hang(const Thing& t, Piece* p, V3 at, V3 out, std::string* why);      // on a wall or a ceiling. out: which way that looks
 bool Aimed(const Pen& p, const Thing& t, Piece* d, const Hit& h, std::string* why);      // where somebody points in 3D: in the wall, on it, below the ceiling, or on the floor or ground there. d keeps its yaw
 double FootOf(const Hit& h, const Pieces& all, const Catalog& c);  // the height one builds on there: the foot of the wall, the top of the floor, or the place itself

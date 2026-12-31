@@ -16,15 +16,16 @@
 namespace board {
 using host::pieces; using host::kinds; using host::history; using host::settings; using plan::Dot; using plan::Piece; using plan::Shape; using plan::Spot; using plan::State; using plan::Thing;
 static constexpr float PI = 3.14159265f;
-enum Tool { SELECT, PLACE, PASTE, MEASURE };
+enum Tool { SELECT, PLACE, PASTE, MEASURE, SITE };
 static bool open_ = false, fresh = false; static unsigned frames = 0;
 static Tool tool = SELECT; static std::string chosen, unfolded = "roads";      // the kind to place, and the layer whose list is open
 static std::set<uint32_t> picked; static uint32_t from = 0; static std::vector<Dot> clicked; static float turn = 0;
 static bool dragging = false, moving = false; static double dx0, dz0; static std::string print, print_text; static std::map<uint32_t, Piece> print_parts;
 static char print_name[48] = "", piece_name[48] = "", drawing_name[48] = ""; static uint32_t named = 0; static bool all_drawings = true;
+static uint32_t site_ = 0, again = 0, site_named = 0; static char site_name[48] = ""; static bool site_ask = false;      // site_: the one picked in the list. again: the one whose rectangle is drawn anew. site_ask: its name is typed next
 
 static const Thing* Chosen() { return tool == PLACE ? kinds.Find(chosen) : nullptr; }
-static void Take(Tool t) { tool = t; from = 0; clicked.clear(); dragging = moving = false; turn = 0; }
+static void Take(Tool t) { tool = t; from = 0; clicked.clear(); dragging = moving = false; turn = 0; if (t != SITE) again = 0; }
 template <class F> static void Edit(F f) { history.Begin(pieces); f(); history.End(pieces); std::erase_if(picked, [](uint32_t id) { return !pieces.Get(id); }); if (!pieces.Get(from)) from = 0; }
 static plan::Pen Hand(const Thing& t) { plan::Pen p = host::Pen(); p.set = settings[t.type]; return p; }
 static Piece Draft(const Thing& t) { Piece p; p.type = t.type; p.layer = t.layer; p.plan = host::drawing; for (const auto& [k, v] : settings[t.type].keys) p.more.Set(k, v); return p; }
@@ -45,7 +46,8 @@ void Show(bool on) {
     escape::Hold(on); open_ = fresh = on; Take(SELECT); if (on) { cx = host::me[0]; cz = host::me[2]; }
     host::ml->FreeMouse(host::MOD, on);
 }
-void Site() { picked.clear(); Take(SELECT); if (open_) Show(false); print.clear(); named = 0; }
+void Back() { const double x = cx, z = cz; Show(true); cx = x; cz = z; }
+void Site() { picked.clear(); site_ = site_named = 0; Take(SELECT); if (open_) Show(false); print.clear(); named = 0; }
 
 static ImU32 Rgb(unsigned c, int a = 255) { return IM_COL32(c >> 16 & 255, c >> 8 & 255, c & 255, a); }
 static ImU32 Color(const std::string& layer) { return Rgb(kinds.LayerOf(layer).color); }
@@ -110,7 +112,7 @@ static void Work() {
     worked = pieces.Changes(); worked_at = frames; worked_for = of; warnings = host::Warnings(); materials = host::Materials(of);
 }
 
-static bool Takes(const Thing& line, const Piece& p) { return p.ends.empty() && p.type != plan::POINT && p.id != from && line.join(pieces.Get(from), p, nullptr); }
+static bool Takes(const Thing& line, const Piece& p) { return p.ends.empty() && p.type != plan::POINT && p.type != plan::SITE && p.id != from && line.join(pieces.Get(from), p, nullptr); }
 static uint32_t Under(const View& v, ImVec2 m, const Thing* line) {      // the piece at the mouse: what stands before what lies. line: only what this one may go to
     const double x = v.X(m.x), z = v.Z(m.y); uint32_t at = 0; double best = 1e9;
     for (const auto& [id, p] : pieces.All()) {
@@ -147,6 +149,18 @@ static void Pieces(ImDrawList* dl, const View& v, uint32_t at) {
             if (const std::string n = p.more.Text("name"); !n.empty() && zoom > .6f) Label(dl, ImVec2(v.To(p.at[0], p.at[2]).x, v.To(0, p.at[2] + e.l / 2).y + 6), n.c_str());
         }
     }
+}
+
+// Sites: a dashed rectangle with its name, which can be clicked. Returns the one whose name is at the mouse
+constexpr ImU32 ORANGE = IM_COL32(196, 84, 16, 255);
+static uint32_t Sites(ImDrawList* dl, const View& v, ImVec2 m) {
+    uint32_t at = 0; for (const plan::Plot& s : plan::Plots(pieces)) {
+        const ImVec2 a = v.To(s.x0, s.z0), b = v.To(s.x1, s.z1); if (b.x < v.a.x || a.x > v.b.x || b.y < v.a.y || a.y > v.b.y) continue; const float w = s.id == site_ ? 3.5f : 2.f;
+        if (s.id == site_) dl->AddRectFilled(a, b, paper::Col(ORANGE, .12f)); Dashes(dl, a, ImVec2(b.x, a.y), ORANGE, w, 14, 6); Dashes(dl, ImVec2(b.x, a.y), b, ORANGE, w, 14, 6); Dashes(dl, b, ImVec2(a.x, b.y), ORANGE, w, 14, 6); Dashes(dl, ImVec2(a.x, b.y), a, ORANGE, w, 14, 6);
+        paper::Font f(paper::fBold, 15); const ImVec2 z = ImGui::CalcTextSize(s.name.c_str()), p(std::clamp(a.x, v.a.x, std::max(v.a.x, v.b.x - z.x - 10)), std::clamp(a.y - z.y - 4, v.a.y, v.b.y)), q(p.x + z.x + 10, p.y + z.y + 4);
+        dl->AddRectFilled(p, q, ORANGE); dl->AddText(ImVec2(p.x + 5, p.y + 2), paper::kPaper, s.name.c_str()); if (m.x >= p.x && m.x < q.x && m.y >= p.y && m.y < q.y) at = s.id;
+    }
+    return at;
 }
 
 static void Lift(double up) {
@@ -193,8 +207,9 @@ static void Map(ImVec2 size) {
     for (double z = std::floor(v.Z(v.a.y) / grid) * grid; z < v.Z(v.b.y); z += grid) dl->AddLine(v.To(v.X(v.a.x), z), v.To(v.X(v.b.x), z), IM_COL32(30, 30, 30, 22));
 
     const Thing* t = Chosen(); const double mx = v.X(io.MousePos.x), mz = v.Z(io.MousePos.y), join = std::max(1., 14. / zoom); const bool strings = t && t->shape == Shape::line && t->join, along = t && t->shape != Shape::thing && !strings;
-    const uint32_t at = !over || (t && !strings) || tool == PASTE || tool == MEASURE ? 0 : Under(v, io.MousePos, strings ? t : nullptr);
-    Pieces(dl, v, at);
+    const uint32_t at = !over || (t && !strings) || tool == PASTE || tool == MEASURE || tool == SITE ? 0 : Under(v, io.MousePos, strings ? t : nullptr);
+    if (!picked.empty()) site_ = 0;
+    Pieces(dl, v, at); const uint32_t label = Sites(dl, v, over && tool == SELECT ? io.MousePos : ImVec2(-1, -1));
     if (zoom > 1.5f) for (size_t i = 0; i < game::Machines(host::site); i++) if (double p[3]; game::Where(host::site, i, p)) dl->AddCircle(v.To(p[0], p[2]), 4, IM_COL32(20, 20, 20, 130), 8, 1.5f);
     { float yaw = 0; const bool walks = game::Look(host::site, &yaw); const ImVec2 o = v.To(host::me[0], host::me[2]); const float way = -yaw - PI; auto q = [&](float a, float r) { return ImVec2(o.x + std::sin(way + a) * r * k, o.y + std::cos(way + a) * r * k); }; dl->AddCircleFilled(o, 6 * k, IM_COL32(255, 255, 255, 220)); if (walks) dl->AddTriangleFilled(q(0, 13), q(2.4f, 8), q(-2.4f, 8), paper::kRed); dl->AddCircleFilled(o, 4 * k, paper::kRed); }
 
@@ -274,6 +289,13 @@ static void Map(ImVec2 size) {
             dl->AddLine(p, q, paper::kInk, 2.5f); dl->AddCircleFilled(p, 4, paper::kInk); dl->AddCircleFilled(q, 4, paper::kInk); Label(dl, ImVec2((p.x + q.x) / 2, (p.y + q.y) / 2 + 8 * k), s);
         }
         if (right) Take(SELECT);
+    } else if (tool == SITE) {
+        auto Q = [](double q) { return std::round(q * 4) / 4; }; plan::Plot s; s.id = again; s.x0 = Q(std::min(dx0, mx)); s.x1 = Q(std::max(dx0, mx)); s.z0 = Q(std::min(dz0, mz)); s.z1 = Q(std::max(dz0, mz));
+        if (double lo[2], hi[2]; game::Edges(host::site, lo, hi)) { s.x0 = std::clamp(s.x0, lo[0], hi[0]); s.x1 = std::clamp(s.x1, lo[0], hi[0]); s.z0 = std::clamp(s.z0, lo[1], hi[1]); s.z1 = std::clamp(s.z1, lo[1], hi[1]); }
+        if (!dragging) snprintf(tip, sizeof tip, "Drag from corner to corner"); else { snprintf(tip, sizeof tip, "%.1f x %.1f m", s.W(), s.L()); dl->AddRectFilled(v.To(s.x0, s.z0), v.To(s.x1, s.z1), paper::Col(ORANGE, .15f)); dl->AddRect(v.To(s.x0, s.z0), v.To(s.x1, s.z1), ORANGE, 0, 0, 3.f); }
+        if (up && dragging) { std::string why; uint32_t id = 0; const bool fresh_ = !again; Edit([&] { id = plan::SetPlot(pieces, s, &why); }); if (!id) host::ml->Toast(why.c_str()); else { picked.clear(); site_ = id; site_named = 0; site_ask = fresh_; Take(SELECT); } }
+        if (right) { if (dragging) dragging = false; else Take(SELECT); }
+    } else if (label && down) { site_ = label; picked.clear(); dragging = false;
     } else {                                                       // selecting, and moving what is selected
         if (down && at && pieces.Get(at)->ends.size() == 2 && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { const plan::Pen p = host::Pen(); if (!io.KeyShift) picked.clear(); for (uint32_t id : plan::Run(p, at)) picked.insert(id); dragging = moving = false; }
         else if (down) { moving = false; if (at) { if (!picked.count(at)) { if (!io.KeyShift) picked.clear(); picked.insert(at); } else if (io.KeyShift) { picked.erase(at); dragging = false; } moving = dragging; } }
@@ -291,11 +313,11 @@ static void Map(ImVec2 size) {
                 }
             }
         }
-        if (right) picked.clear();
+        if (right) { picked.clear(); site_ = 0; }
         if (!picked.empty() && Key(ImGuiKey_R)) Edit([&] { plan::Pen p = host::Pen(); Take(plan::Shift(p, Picked(), 0, 0, way * plan::TurnStep(p, Picked()))); });
         if (Key(ImGuiKey_A, true)) { picked.clear(); for (const auto& [id, p] : pieces.All()) if (host::Shown(p) && host::KindOf(p)) picked.insert(id); }
     }
-    if (!picked.empty() && (Key(ImGuiKey_Delete))) Edit([] { plan::Pen p = host::Pen(); plan::Clear(p, Picked()); });
+    if (Key(ImGuiKey_Delete)) { if (!picked.empty()) Edit([] { plan::Pen p = host::Pen(); plan::Clear(p, Picked()); }); else if (site_ && tool == SELECT) Edit([] { pieces.Remove(site_); }); }
     if (!picked.empty() && Key(ImGuiKey_C, true)) { const Dot m = plan::Middle(pieces, Picked()); print_text = plan::Print(host::Pen(), Picked(), m.x, m.z); std::string why; if (plan::Pieces::Read(print_text, &print_parts, &why)) { Take(PASTE); print = ""; } }
     if (up) dragging = moving = false;
 
@@ -373,9 +395,28 @@ static void Selected(float w) {
     ImGui::Dummy(ImVec2(0, 2 * k)); Type("##print", "Blueprint name", print_name, sizeof print_name, w);
     if (paper::Button("Save as blueprint", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k)) { const Dot m = plan::Middle(pieces, Picked()); std::string why; if (host::Keep(print_name, plan::Print(host::Pen(), Picked(), m.x, m.z), &why)) { host::ml->Toast("Blueprint saved"); *print_name = 0; } else host::ml->Toast(why.c_str()); }
 }
+static void SiteList(float w) {
+    const float k = paper::S(), half = (w - 5 * k) / 2, h = 26 * k; const std::vector<plan::Plot> all = plan::Plots(pieces); paper::Sub("Sites"); plan::Plot on; if (!plan::PlotOf(pieces, site_, &on)) site_ = site_named = 0;
+    if (all.empty()) paper::Note("A piece of ground with a name, to build on in 3D.");
+    for (const plan::Plot& s : all) { ImGui::PushID((int)s.id); if (Pick("site", s.name, s.id == site_, 0, ORANGE, nullptr)) { site_ = s.id; site_named = 0; picked.clear(); cx = (s.x0 + s.x1) / 2; cz = (s.z0 + s.z1) / 2; } ImGui::PopID(); }
+    if (site_ && plan::PlotOf(pieces, site_, &on)) {
+        { char b[48]; snprintf(b, sizeof b, "%.1f x %.1f m", on.W(), on.L()); Two("Size", b, w); }
+        if (site_named != site_) { site_named = site_; snprintf(site_name, sizeof site_name, "%s", on.name.c_str()); } if (site_ask) { ImGui::SetKeyboardFocusHere(); site_ask = false; }
+        if (Type("##site", "Its name", site_name, sizeof site_name, w) || ImGui::IsItemDeactivatedAfterEdit()) { if (*site_name && on.name != site_name) { on.name = site_name; Edit([&] { plan::SetPlot(pieces, on); }); } site_named = 0; }
+        if (paper::Button("Open in 3D", ImVec2(w, 0), true, paper::kCaps * .85f, h)) build3d::Open(site_, true);
+        if (paper::Button("Draw again", ImVec2(half, 0), tool == SITE && again, paper::kCaps * .85f, h)) { const uint32_t id = site_; Take(SITE); again = id; }
+        ImGui::SameLine(0, 5 * k); ImGui::PushID("site"); if (paper::Button("Delete", ImVec2(half, 0), false, paper::kCaps * .85f, h)) Edit([] { pieces.Remove(site_); }); ImGui::PopID();
+    }
+    if (paper::Button("New site", ImVec2(w, 0), tool == SITE && !again, paper::kCaps * .85f, h)) { Take(SITE); again = 0; picked.clear(); }
+}
+// A row of buttons, each as wide as its words ask for
+static int Row(const std::vector<std::pair<const char*, bool>>& all) {
+    const float k = paper::S(), gap = 5 * k, font = paper::kCaps * .88f; std::vector<float> wide; float sum = 0; { paper::Font f(paper::fBold, font); for (const auto& [text, on] : all) { std::string up = text; for (char& c : up) c = (char)toupper((unsigned char)c); wide.push_back(ImGui::CalcTextSize(up.c_str()).x); sum += wide.back(); } }
+    const float more = (ImGui::GetContentRegionAvail().x - gap * (float)(all.size() - 1) - sum) / (float)all.size(); int hit = -1; for (size_t i = 0; i < all.size(); i++) { if (i) ImGui::SameLine(0, gap); ImGui::PushID(10 + (int)i); if (paper::Button(all[i].first, ImVec2(std::floor(wide[i] + more), 0), all[i].second, font, std::floor(26 * k))) hit = (int)i; ImGui::PopID(); } return hit;
+}
 static void Lists() {
     const float k = paper::S(), w = ImGui::GetContentRegionAvail().x - 4 * k, half = (w - 5 * k) / 2; char b[96]; ImGui::PushItemWidth(w);
-    Selected(w);
+    Selected(w); SiteList(w);
     paper::Sub("Drawings"); static bool renaming = false, ready = false;
     for (const std::string& d : host::Drawings()) { const bool shown = !host::hidden_drawings.count(d); const int hit = Pick(d.c_str(), d, d == host::drawing, 0, 0, &shown); if (hit == 1) { host::drawing = d; renaming = false; } if (hit == 2) { if (shown) host::hidden_drawings.insert(d); else host::hidden_drawings.erase(d); world::Again(); } }
     if (renaming) {
@@ -414,10 +455,9 @@ void Window(uintptr_t site) {
         Work(); paper::Sheet(); close = paper::Title("PLANNER", "Close"); const float side = 224 * k, gap = 10 * k, h = ImGui::GetContentRegionAvail().y - 4 * k, mid = ImGui::GetContentRegionAvail().x - 2 * (side + gap), bar = 34 * k;
         ImGui::BeginChild("##things", ImVec2(side, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); Things(h); ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##middle", ImVec2(mid, h), 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse); {
-            const char* const L[] = { "Select", "Measure", "Undo", "Redo", "Find me", "Holograms", host::cage ? "Wire cage" : "Solid", "Controls", "Build in 3D" }; const bool S[] = { tool == SELECT, tool == MEASURE, false, false, false, host::holograms, false, controls::On(controls::BOARD), false };
-            switch (paper::ButtonRow(L, -1, 10, paper::kCaps * .88f, S)) {
+            switch (Row({ { "Select", tool == SELECT }, { "Measure", tool == MEASURE }, { "Undo", false }, { "Redo", false }, { "Find me", false }, { "Holograms", host::holograms }, { host::cage ? "Wire cage" : "Solid", false }, { "Hide trees", host::no_trees }, { "Controls", controls::On(controls::BOARD) }, { "Build in 3D", false } })) {
             case 0: Take(SELECT); break; case 1: Take(MEASURE); break; case 2: history.Undo(pieces); std::erase_if(picked, [](uint32_t id) { return !pieces.Get(id); }); from = 0; break; case 3: history.Redo(pieces); break;
-            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: host::cage = !host::cage; host::ViewChanged(); world::Again(); break; case 7: controls::Toggle(controls::BOARD); break; case 8: build3d::Show(true); break; default: break; }
+            case 4: cx = host::me[0]; cz = host::me[2]; zoom = std::max(zoom, 3.f); break; case 5: host::holograms = !host::holograms; host::ViewChanged(); break; case 6: host::cage = !host::cage; host::ViewChanged(); world::Again(); break; case 7: host::Trees(); break; case 8: controls::Toggle(controls::BOARD); break; case 9: build3d::Show(true); break; default: break; }
             ImGui::SetCursorPosY(bar); Map(ImVec2(mid, h - bar));
         } ImGui::EndChild(); ImGui::SameLine(0, gap);
         ImGui::BeginChild("##lists", ImVec2(side, h)); Lists(); ImGui::EndChild();

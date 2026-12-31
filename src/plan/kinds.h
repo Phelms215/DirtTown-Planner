@@ -22,10 +22,13 @@ struct Thing {
     bool free = false, hidden = false;
     // for building in 3D. spread: drawn from corner to corner. on_top: that, lying on walls. upright: a line that stands like a wall. opening: goes in one of those
     bool spread = false, on_top = false, upright = false, opening = false, on_wall = false, on_ceiling = false;
+    // cover: hangs on a wall and covers one whole side of it. run: a line that goes wherever one points, along walls and ceilings, with square corners
+    bool cover = false, run = false;
     unsigned color = 0;                                            // its own, 0xRRGGBB. 0: its section's
     double w = 1, l = 1, h = 1;
     double step = 0;                                               // a row: how far apart they stand
     std::vector<Use> uses; std::vector<Option> options;
+    std::vector<std::string> tabs;                                 // where it is in the menu while building in 3D: "exterior/stairs". It may be in more than one place
     // any of these may be empty: then Planner does the plain thing
     std::function<bool(Piece*, std::string* why)> place;
     std::function<bool(const Piece* from, const Piece& to, std::string* why)> join;
@@ -37,6 +40,7 @@ struct Thing {
     std::function<std::vector<Face>(const Piece&)> faces;          // what it looks like, in its own space. Empty: a box of its size, or its model
 };
 struct Layer { std::string id, title; unsigned color; std::function<void()> check; };      // a section of the list. color: 0xRRGGBB
+struct Tab { std::string id, title; double order = 500; };         // "power", or "power/supports" for one in the second row. order: the least comes first
 struct Item { std::string title; double price; };
 struct Slot { std::string title, type, count; unsigned color = 0; };      // one place on a hot bar
 struct Row_ { std::string id, title; std::vector<Slot> slots; };   // a hot bar from a data file
@@ -47,6 +51,10 @@ public:
     bool Read(const std::string& text, const std::string& from, std::vector<std::string>* wrong, const std::string& folder = "");      // folder: where its models are
     bool Tell(Thing t, std::string* why);
     bool Tell(Layer l, std::string* why);
+    bool Tell(Tab t, std::string* why);
+    bool Under(const std::string& type, const std::vector<std::string>& tabs, std::string* why);
+    const std::vector<Tab>& Tabs() const { return tabs; }
+    unsigned Changes() const { return changes; }                   // another number after anything was told or read
     const Thing* Find(const std::string& type) const;
     const std::vector<Thing>& All() const { return things; }
     const std::vector<Layer>& Layers() const { return layers; }
@@ -57,7 +65,8 @@ public:
     double Price(const std::string& item) const;                   // below 0: nobody knows
     std::vector<Need> Needs(const Piece& p, const Pieces& all) const;
 private:
-    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items; std::vector<Row_> rows;
+    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items; std::vector<Row_> rows; std::vector<Tab> tabs; unsigned changes = Next();
+    static unsigned Next();
 };
 double Set(const Thing& t, const Piece& p, const std::string& key);      // an option as the player has it on this one, or its usual value
 struct Size { double w, l, h; };

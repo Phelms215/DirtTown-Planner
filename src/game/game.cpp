@@ -1,6 +1,8 @@
 #include "game.h"
+#include "trees.h"
 #include <cmath>
 #include <cstddef>
+#include <malloc.h>
 
 namespace game {
 struct Text { const char* p; uint64_t n; char buf[16]; };          // the game's std::string
@@ -25,6 +27,33 @@ bool Camera(uintptr_t site, Eye* out) {
     return std::isfinite(out->at[0] + out->at[1] + out->at[2] + out->yaw + out->pitch) && out->fov > 5 && out->fov < 170;
 }
 
+// ---- trees out of sight. For each picture the game goes through its list of trees and picks those in view. For that one call the list is empty, as on
+// a map without any, and right after it is as it was. Nothing in the list or in the trees themselves is written to, so the game's world and its saves know nothing of it
+static void (*orig_pick)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uintptr_t); static uintptr_t bare_site; static int bare;
+static uintptr_t Rails(uintptr_t list, uint64_t of, uint64_t all) {
+    static uint8_t* copy = nullptr; static uint64_t room = 0;
+    if (room < all) { _aligned_free(copy); copy = (uint8_t*)_aligned_malloc((size_t)(all * trees::ONE), 32); room = copy ? all : 0; if (!copy) return list; }
+    trees::Copy(copy, (const uint8_t*)list, of, all); return (uintptr_t)copy;
+}
+static void Pick(uintptr_t view, uintptr_t site, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d) {
+    if (bare <= 0 || !site || site != bare_site) { orig_pick(view, site, a, b, c, d); return; }
+    bare--; uintptr_t& list = At<uintptr_t>(site + B->grown); uint64_t& count = At<uint64_t>(site + B->grown + 8); const uintptr_t was = list; const uint64_t had = count, of = At<uint64_t>(site + B->trees);
+    const trees::Way how = trees::How(was != 0, of, had); if (how == trees::EMPTY) count = 0; else if (how == trees::COPY) list = Rails(was, of, had);
+    __try { orig_pick(view, site, a, b, c, d); } __finally { list = was; count = had; }
+}
+bool CanHideTrees() { return orig_pick != nullptr; }
+void HideTrees(uintptr_t site) { bare_site = site; bare = site && orig_pick ? 4 : 0; }
+
+// ---- the game's belt and meters out of sight. The game has a switch for them among the player's settings, and reads it once for each picture. That one question
+// gets a copy with the switch off. The settings themselves are not touched, so nothing of it can end up in the player's file
+static uintptr_t (*orig_settings)(); static int plain; static uint8_t answer[0x60];
+static uintptr_t Settings() {
+    const uintptr_t s = orig_settings(); if (plain <= 0 || !s) return s;
+    plain--; memcpy(answer, (const void*)s, sizeof answer); answer[B->hud] = 0; return (uintptr_t)answer;
+}
+bool CanHideHud() { return orig_settings != nullptr; }
+void HideHud(bool on) { plain = on && orig_settings ? 4 : 0; }
+
 static void Frame(uintptr_t site) {
     orig_frame(site);
     __try { if (draw_cb) draw_cb(site); }
@@ -37,6 +66,8 @@ bool Init(const MLApi* api, const char* name, void (*on_draw)(uintptr_t)) {
     for (const auto& a : all) if (!Matches(ml->game, a.r)) { ml->Log(mod, "off: the game's %s routine is not what was expected", a.what); B = nullptr; return false; }
     if (!ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)) { ml->Log(mod, "off: the drawing call could not be hooked"); B = nullptr; return false; }
     if (!Matches(ml->game, B->after_fn) || !ml->HookCall(mod, B->after_camera.site, B->after_camera.target, (void*)&After, (void**)&orig_after)) { orig_after = nullptr; ml->Log(mod, "building in 3D is off: the camera was not found. The board works"); }
+    if (!Matches(ml->game, B->pick_fn) || !ml->HookCall(mod, B->pick.site, B->pick.target, (void*)&Pick, (void**)&orig_pick)) { orig_pick = nullptr; ml->Log(mod, "trees cannot be hidden: the routine that picks them was not what was expected"); }
+    if (B->hud >= (int)sizeof answer || !Matches(ml->game, B->settings_fn) || !ml->HookCall(mod, B->settings.site, B->settings.target, (void*)&Settings, (void**)&orig_settings)) { orig_settings = nullptr; ml->Log(mod, "the game's own belt stays on the screen while building in 3D: its switch was not found"); }
     return true;
 }
 
@@ -105,6 +136,28 @@ bool Where(uintptr_t site, size_t i, double xyz[3]) {
     alignas(32) double c[4] = {};                                  // the getter writes four
     __try { const uintptr_t m = At<uintptr_t>(At<uintptr_t>(site + B->machines) + i * 8); if (!m) return false; (*(void* (***)(double*, uintptr_t))m)[B->pos_slot](c, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     memcpy(xyz, c, 3 * sizeof(double)); return std::isfinite(c[0]) && std::isfinite(c[1]) && std::isfinite(c[2]);
+}
+
+uintptr_t Machine(uintptr_t site, size_t i) { if (i >= Machines(site)) return 0; __try { return At<uintptr_t>(At<uintptr_t>(site + B->machines) + i * 8); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+bool CanMove() { static int can = -1; if (can < 0 && B) { can = Matches(ml->game, B->foot) && Matches(ml->game, B->free_sized) && Matches(ml->game, B->place_at); if (!can) ml->Log(mod, "things cannot be moved: the game's routines for it are not what was expected"); } return can > 0; }
+bool Heading(uintptr_t m, double* yaw) {
+    alignas(64) float f[32] = {}; if (!B || !m) return false;
+    __try { (*(void* (***)(float*, uintptr_t))m)[B->axes_slot](f, m); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    for (int k = 0; k < 3; k++) { const float l = f[k * 4] * f[k * 4] + f[k * 4 + 1] * f[k * 4 + 1] + f[k * 4 + 2] * f[k * 4 + 2]; if (!(l > .95f && l < 1.05f)) return false; }
+    *yaw = std::atan2(f[8], f[10]); return true;
+}
+struct Covers { float e[4]; uint64_t pad; uintptr_t from, to, end; };
+static bool FootBody(uintptr_t site, size_t i, float e[4]) {
+    Covers f{}; const bool ok = Fn<bool (*)(uintptr_t, uint64_t, uint64_t, void*)>(B->foot)(site, i, 0, &f); if (f.from) Fn<void (*)(uintptr_t, uint64_t)>(B->free_sized)(f.from, f.end - f.from); memcpy(e, f.e, sizeof f.e); return ok;
+}
+bool Footprint(uintptr_t site, size_t i, float e[4]) {
+    if (!CanMove() || !Machine(site, i)) return false; __try { if (!FootBody(site, i, e)) return false; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    for (int k = 0; k < 4; k += 2) if (e[k] > e[k + 1]) { const float t = e[k]; e[k] = e[k + 1]; e[k + 1] = t; }
+    return std::isfinite(e[0] + e[1] + e[2] + e[3]) && e[1] - e[0] < 100 && e[3] - e[2] < 100;
+}
+bool Put(uintptr_t site, size_t i, double x, double y, double z, float yaw) {
+    if (!CanMove() || !Machine(site, i) || !std::isfinite(x + y + z + yaw)) return false; alignas(32) const double p[4] = { x, y, z, z };
+    __try { Fn<void (*)(uintptr_t, uint64_t, const double*, float, void*)>(B->place_at)(site, (uint64_t)i, p, yaw, nullptr); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
 // ---- models

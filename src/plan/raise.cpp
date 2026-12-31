@@ -46,8 +46,10 @@ static bool Touch(const Wall& a, const Wall& b) {
     for (const V3& e : { b.a, b.b }) { const double x = std::clamp(a.Along(e.x, e.z), 0., a.m); if (std::hypot(a.a.x + a.way.x * x - e.x, a.a.z + a.way.z * x - e.z) < (a.thick + b.thick) / 2 + .1) return true; }
     return false;
 }
+// A railing is upright too, but holds nothing up
+static std::vector<Wall> Strong(const Pieces& all, const Catalog& c) { std::vector<Wall> v = Walls(all, c); std::erase_if(v, [](const Wall& w) { return w.thick < .08; }); return v; }
 bool Whole(const Wall& w, const Pieces& all, const Catalog& c, Area* o) {
-    const std::vector<Wall> walls = Walls(all, c); std::vector<Wall> in{ w }; std::set<uint32_t> had{ w.id };
+    const std::vector<Wall> walls = Strong(all, c); std::vector<Wall> in{ w }; std::set<uint32_t> had{ w.id };
     for (size_t i = 0; i < in.size(); i++) for (const Wall& q : walls) if (!had.count(q.id) && std::fabs(q.a.y - w.a.y) < .3 && (Touch(in[i], q) || Touch(q, in[i]))) { had.insert(q.id); in.push_back(q); }
     double lo[2] = { 1e9, 1e9 }, hi[2] = { -1e9, -1e9 }, top = -1e9;
     for (const Wall& q : in) { top = std::max(top, q.a.y + q.high); for (const V3& e : { q.a, q.b }) for (double side : { -.5, .5 }) { const double x = e.x + q.way.z * q.thick * side, z = e.z - q.way.x * q.thick * side, k[2] = { w.Off(x, z), w.Along(x, z) }; for (int i = 0; i < 2; i++) { lo[i] = std::min(lo[i], k[i]); hi[i] = std::max(hi[i], k[i]); } } }
@@ -75,15 +77,26 @@ bool Hang(const Thing& t, Piece* p, V3 at, V3 out, std::string* why) {
     if (std::fabs(out.y) > .3) { if (why) *why = "It hangs on a wall: point at one"; return false; }
     p->at[0] = at.x + out.x * e.l / 2; p->at[1] = at.y - e.h / 2; p->at[2] = at.z + out.z * e.l / 2; p->yaw = (float)std::atan2(out.x, out.z); return true;
 }
+bool Cover(const Thing& t, Piece* p, const Wall& w, double side, const Pieces& all, const Catalog& c, std::string* why) {
+    const double off = side * (w.thick / 2 + Extent(t, *p).l / 2), x = w.m / 2; p->at[0] = w.a.x + w.way.x * x + w.way.z * off; p->at[1] = w.a.y; p->at[2] = w.a.z + w.way.z * x - w.way.x * off; p->yaw = (float)std::atan2(w.way.z * side, -w.way.x * side);
+    double low, high; Band(t, *p, w, &low, &high); for (const auto& [id, o] : all.All()) if (id != p->id && o.ends.empty()) if (const Thing* k = c.Find(o.type); k && k->cover) { Wall q; double s = 0; if (!Behind(*k, o, all, c, &q, &s) || q.id != w.id || s != side) continue;
+        double a, b; Band(*k, o, w, &a, &b); if (a < high - .01 && b > low + .01) { if (why) *why = k->title + " is on this side already. Take it off first, or set how high it goes"; return false; }
+    }
+    return true;
+}
 bool Settle(const Thing& t, Piece* p, const Pieces& all, const Catalog& c, std::string* why) {
     auto no = [&](const char* s) { if (why) *why = s; return false; }; const std::vector<Wall> walls = Walls(all, c);
+    if (t.cover) {                                                 // the side of the nearest wall one is on
+        const Wall* best = nullptr; double near_ = 1.5, side = 1; for (const Wall& w : walls) { const double x = std::clamp(w.Along(p->at[0], p->at[2]), 0., w.m), d = std::hypot(w.a.x + w.way.x * x - p->at[0], w.a.z + w.way.z * x - p->at[2]); if (d < near_) { near_ = d; best = &w; side = w.Off(p->at[0], p->at[2]) < 0 ? -1 : 1; } }
+        return best ? Cover(t, p, *best, side, all, c, why) : no("It covers a wall. Click on one");
+    }
     if (t.opening || t.on_wall) {
         const Wall* best = nullptr; double near_ = 1.5, along = 0, side = 1; for (const Wall& w : walls) { const double x = std::clamp(w.Along(p->at[0], p->at[2]), 0., w.m), d = std::hypot(w.a.x + w.way.x * x - p->at[0], w.a.z + w.way.z * x - p->at[2]); if (d < near_ - 1e-6 || (best && d < near_ + 1e-6 && w.a.y < best->a.y)) { near_ = d; best = &w; along = x; side = w.Off(p->at[0], p->at[2]) < 0 ? -1 : 1; } }
         if (!best) return no("It goes in a wall. Click on one"); if (t.opening) return Seat(t, p, *best, along, all, c, why);
         const double up = Set(t, *p, "sill"), k = side * best->thick / 2; return Hang(t, p, { best->a.x + best->way.x * along + best->way.z * k, best->a.y + (up > 0 ? up : 1.2) + Extent(t, *p).h / 2, best->a.z + best->way.z * along - best->way.x * k }, { best->way.z * side, 0, -best->way.x * side }, why);
     }
     if (t.on_top) {                                                // on the highest walls below it, unless a floor lies there already
-        double top = -1e9; for (const Wall& w : walls) for (double q : { .1, .5, .9 }) if (Covers(t, *p, w.a.x + w.way.x * w.m * q, w.a.z + w.way.z * w.m * q, .3)) top = std::max(top, w.a.y + w.high);
+        double top = -1e9; for (const Wall& w : Strong(all, c)) for (double q : { .1, .5, .9 }) if (Covers(t, *p, w.a.x + w.way.x * w.m * q, w.a.z + w.way.z * w.m * q, .3)) top = std::max(top, w.a.y + w.high);
         if (top < -1e8) return no("It lies on walls, and there are none"); p->at[1] = top; return true;
     }
     if (t.on_ceiling) {
@@ -95,7 +108,8 @@ bool Settle(const Thing& t, Piece* p, const Pieces& all, const Catalog& c, std::
 
 const Wall* WallAt(const Hit& h, const std::vector<Wall>& walls, const Pieces& all, const Catalog& c) {
     if (!h.piece) return nullptr; for (const Wall& w : walls) if (w.id == h.piece) return &w;
-    const Piece* q = all.Get(h.piece); const Thing* t = q ? c.Find(q->type) : nullptr; if (!t || !t->opening) return nullptr;
+    const Piece* q = all.Get(h.piece); const Thing* t = q ? c.Find(q->type) : nullptr; if (Wall w; t && t->cover) { if (double side; Behind(*t, *q, all, c, &w, &side)) for (const Wall& o : walls) if (o.id == w.id) return &o; return nullptr; }
+    if (!t || !t->opening) return nullptr;
     Hole o; for (const Wall& w : walls) if (Fits(w, *t, *q, &o)) return &w; return nullptr;
 }
 double FootOf(const Hit& h, const Pieces& all, const Catalog& c) {
@@ -105,6 +119,7 @@ double FootOf(const Hit& h, const Pieces& all, const Catalog& c) {
 bool Aimed(const Pen& p, const Thing& t, Piece* d, const Hit& h, std::string* why) {
     const Pieces& all = p.all; const Catalog& c = p.kinds;
     if (t.opening) { const std::vector<Wall> walls = Walls(all, c); if (const Wall* w = WallAt(h, walls, all, c)) return Seat(t, d, *w, w->Along(h.at.x, h.at.z), all, c, why); d->at[0] = h.at.x; d->at[1] = h.at.y; d->at[2] = h.at.z; return Settle(t, d, all, c, why); }
+    if (t.cover) { const std::vector<Wall> walls = Walls(all, c); if (const Wall* w = WallAt(h, walls, all, c)) return Cover(t, d, *w, w->Off(h.at.x + h.out.x * .02, h.at.z + h.out.z * .02) < 0 ? -1 : 1, all, c, why); if (why) *why = "It covers a wall: point at one"; return false; }
     if (t.on_wall || t.on_ceiling) return Hang(t, d, h.at, h.out, why);
     const Size e = Extent(t, *d); V3 at = h.at; if (h.piece && std::fabs(h.out.y) < .5) at = at + h.out * (std::min(e.w, e.l) / 2 + .02);      // in front of what one points at, not in it
     const Spot s = Snap(t, at.x, at.z, d->yaw, all, .6); double top = -1e9;
@@ -120,7 +135,7 @@ bool Laid(const Pen& p, const Thing& t, Piece* d, const Area& a, std::string* wh
     return !t.place || t.place(d, why);
 }
 bool Roofed(const Pen& p, const Thing& t, Piece* d, const Hit& h, bool turned, std::string* why) {
-    const std::vector<Wall> walls = Walls(p.all, p.kinds); const Wall* w = WallAt(h, walls, p.all, p.kinds); Area a;
+    const std::vector<Wall> walls = Strong(p.all, p.kinds); const Wall* w = WallAt(h, walls, p.all, p.kinds); Area a;
     if (!w) { const double y = FootOf(h, p.all, p.kinds); double near_ = 20;      // from the inside: the nearest wall on this floor
         for (const Wall& q : walls) if (std::fabs(q.a.y - y) < .3) { const double x = std::clamp(q.Along(h.at.x, h.at.z), 0., q.m), m = std::hypot(q.a.x + q.way.x * x - h.at.x, q.a.z + q.way.z * x - h.at.z); if (m < near_) { near_ = m; w = &q; } } }
     if (!w) { if (why) *why = "It lies on walls: point at one"; return false; }

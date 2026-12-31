@@ -11,11 +11,11 @@
 
 static const char* const MOD = "planner_example"; static const char *const POLE = "example.flagpole", *const LIGHTS = "example.lights";
 static const MLApi* ml; static const PlannerApi* planner;
-static constexpr double REACH = 25, SOCKET = 2000;                 // metres, and the watts one socket gives
+static constexpr double REACH = 25, SOCKET = 2000;                 // meters, and the watts one socket gives
 
 static bool Ends(const PlanPiece* p, PlanPiece* a, PlanPiece* b) { return planner->Piece(p->ends[0], a) && planner->Piece(p->ends[1], b); }
 static double Metres(const PlanPiece& a, const PlanPiece& b) { return std::hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]); }
-static double Watts(const PlanPiece* p) { PlanPiece a, b; return Ends(p, &a, &b) ? std::floor(Metres(a, b)) * planner->Option(p, "bulb") : 0; }      // a bulb each metre
+static double Watts(const PlanPiece* p) { PlanPiece a, b; return Ends(p, &a, &b) ? std::floor(Metres(a, b)) * planner->Option(p, "bulb") : 0; }      // a bulb each meter
 
 static int PoleNeeds(const PlanPiece*, PlanNeed* out, int most) { if (most < 1) return 0; strcpy_s(out[0].item, "steel_pipe_m"); out[0].amount = 8; return 1; }
 static int Join(const char*, const PlanPiece* from, const PlanPiece* to, char* why, int n) {      // may the string go there?
@@ -40,15 +40,21 @@ static void Check() {                                              // all string
 // A hot bar: things to place, and a tool of our own that draws in the world while it is in hand
 static double from[3]; static bool measuring = false;
 static void Taken(int) { measuring = false; }
-static int Aim(int, const PlanAim* a, char* say, int n) {          // the tape: the only slot without a kind
+static int ReadWall(const PlanAim* a, char* say, int n) {          // since version 4: a wall as it stands, for a mod that builds what is planned
+    PlanPiece p; double s[3], foot[3], end[3]; if (planner->version < 4 || !planner->Piece(a->piece, &p) || !planner->Line(p.id, foot, end) || !planner->Size(&p, s)) { snprintf(say, (size_t)n, "Point at a wall"); return 0; }
+    for (int i = 0; i <= 1; i++) { const double up = i * s[2], u[3] = { foot[0], foot[1] + up, foot[2] }, v[3] = { end[0], end[1] + up, end[2] }; planner->Sketch(u, v, 0x40FF80); }
+    snprintf(say, (size_t)n, "%.2f m long, %.2f m high, %d openings", s[1], s[2], planner->Openings(p.id, nullptr, 0)); return 1;
+}
+static int Aim(int slot, const PlanAim* a, char* say, int n) {     // the slots without a kind: the tape, and the one that reads a wall
+    if (slot == 4) return ReadWall(a, say, n);
     if (a->what == PLAN_AIM_NOTHING) { snprintf(say, (size_t)n, "Point at something"); return 0; }
     if (!measuring) { snprintf(say, (size_t)n, "Click where to measure from"); return 1; }
     planner->Sketch(from, a->at, 0xFFD040); snprintf(say, (size_t)n, "%.2f m", std::sqrt((a->at[0] - from[0]) * (a->at[0] - from[0]) + (a->at[1] - from[1]) * (a->at[1] - from[1]) + (a->at[2] - from[2]) * (a->at[2] - from[2]))); return 1;
 }
-static void Use(int, const PlanAim* a, int button) { measuring = button == 0; if (measuring) memcpy(from, a->at, sizeof from); }
+static void Use(int slot, const PlanAim* a, int button) { if (slot != 3) return; measuring = button == 0; if (measuring) memcpy(from, a->at, sizeof from); }
 static void AddBars() {
-    const PlanSlot slots[] = { { nullptr, POLE }, { nullptr, LIGHTS }, { nullptr, "example.barrier" }, { "Tape measure", nullptr, nullptr, 0xE0B020 } };
-    PlanBar b{}; b.size = sizeof b; b.id = "example.bar"; b.title = "SDK example"; b.flags = PLAN_BAR_BUILD; b.slots = slots; b.slot_count = 4; b.taken = Taken; b.aim = Aim; b.use = Use; planner->Bar(&b);
+    const PlanSlot slots[] = { { nullptr, POLE }, { nullptr, LIGHTS }, { nullptr, "example.barrier" }, { "Tape measure", nullptr, nullptr, 0xE0B020 }, { "Read a wall", nullptr, nullptr, 0x40C070 } };
+    PlanBar b{}; b.size = sizeof b; b.id = "example.bar"; b.title = "SDK example"; b.flags = PLAN_BAR_BUILD; b.slots = slots; b.slot_count = 5; b.taken = Taken; b.aim = Aim; b.use = Use; planner->Bar(&b);
     const PlanSlot foot[] = { { "Hammer", nullptr, nullptr, 0x9A6A3C }, { "Nails", nullptr, "120", 0x808890 } };      // one for on foot. Which slot is in hand is ours to say
     PlanBar w{}; w.size = sizeof w; w.id = "example.belt"; w.title = "Tool belt"; w.flags = PLAN_BAR_WORLD; w.slots = foot; w.slot_count = 2; planner->Bar(&w); planner->Pick("example.belt", 0);
 }

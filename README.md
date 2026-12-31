@@ -10,7 +10,7 @@ calculating while you plan: see [the SDK](docs/sdk.md).
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Download `Planner-0.2.0.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
+2. Download `Planner-0.3.0.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
 3. Start the game and open a map. Press **F6**.
 
 For single player: multiplayer has not been tried.
@@ -32,28 +32,43 @@ over the map selects all in it, and a double click takes a whole road or line. C
 anything. A road that is moved, or comes out of a blueprint, is laid again to fit the ground there. 
 
 ## Building in 3D
-**Ctrl + F6**, or "Build in 3D" over the map. You leave your body where it stands and fly over the site with a hot bar.
+**Ctrl + F6**, or "Build in 3D" over the map. You leave your body where it stands and fly over the site. The game's own belt and meters are out of the way, with a menu in their place.
 
 | | |
 |---|---|
 | Fly | `W A S D`, `Space` up, `Shift` down, `Ctrl` faster, the mouse to look |
-| Hot bar | `1` to `9` or the wheel. `Tab` for the next bar. `E` shows everything there is: click it to put it on the bar |
+| Menu | Two rows of tabs: `Q` for the upper one, `Tab` for the lower one, `Shift` goes back. `1` to `9` or the wheel takes a piece in hand |
+| Mouse | It is free when you start, to pick a piece from the menu. Hold the right button to look around. Once you have picked, the crosshair shows where the piece goes. `E` switches between the two. A right click on a picture puts that piece in your favorites |
 | Foundation | Drag from corner to corner. It is level, a bit above the highest ground under it |
 | Walls | Click from corner to corner, right click to stop. They snap to the edge of the foundation, to each other and to straight lines. Hold `Alt` to go freely |
+| Rectangle, circle, arc | `G`. For walls, roads, curbs and lines: four walls with two clicks, a roundabout with a click in the middle and one for its size |
 | Doors, windows | Point at a wall. The wall gets a hole of that size |
+| Facades, finishes | Point at a side of a wall. Brick, siding, stone or tile covers that side and leaves the doors and windows free. Set where it starts and ends to have two on one wall |
+| Stairs, ramps | Click where they start. The menu says how high and deep each step is, and the list of warnings when they are too steep |
 | Floors, roofs | Point at a wall: one click covers the whole building. Or drag a part of it. `R` turns the ridge |
-| Sizes | `Ctrl` + wheel changes what is in brackets over the bar, such as the height. `T` goes to the next one. With an empty hand it changes what you look at |
+| Sizes | `Ctrl` + wheel changes what is in brackets over the menu, such as the height. `T` goes to the next one. With an empty hand it changes what you look at |
 | Empty hand | `0`. Click something to move it, `X` removes it. A middle click takes the same thing in hand |
-| Storeys | `Page Down` takes off the roof, then the floor above, to work inside |
+| Layers | `L` shows and hides each tab's pieces, and the drawings |
+| Move things | `F`. For what really stands on the map, not the plan: a grid supply, a pallet, a machine. Point at it and click, point at where it goes and click again. `R` or the wheel turns it, a right click leaves it where it was, `Ctrl + Z` puts it back. No crane needed. Loose pieces such as single boards and bags are carried by hand |
+| Undo, redo | `Ctrl + Z`, `Ctrl + Y`, or the strip at the top |
+| Stories | `Page Down` takes off the roof, then the floor above, to work inside |
+| Trees | `V` hides them, and shows them again |
 | Materials | `M` |
 
 A building is part of the plan like all else: it is on the board too, and can be moved with its foundation, copied and saved as a blueprint.
 The materials are those of plain wood framing, with a tenth more for what is cut off. The holograms are a plan: nothing is built yet.
 
+**Sites.** Press "New site" on the right of the board, drag a rectangle on the map and type a name. "Open in 3D" puts you over it with an orange
+border around it. You can only build and change things inside the border. When you stop, you are back on the board. A site can be renamed, drawn again and
+deleted, and `Ctrl + Z` takes that back too. What is planned on it stays when you delete it.
+
+**Trees in the way.** "Hide trees" over the map, or `V` in 3D. Trees, stumps and logs are only out of sight: they still stand there, and you see them
+again as soon as you close Planner.
+
 **Controls.** F1 shows or hides the list of controls: all of them beside the board and while building in 3D, and a small card with the main keys out in the world. Each stays
 the way you leave it.
 
-**Holograms.** What is planned stands in the world in its colour and at its full size, solid and see-through or as a wire cage: the button over
+**Holograms.** What is planned stands in the world in its color and at its full size, solid and see-through or as a wire cage: the button over
 the map switches. Roads have stakes along both edges as high as the fill, and lines run where their mod says. Shift + F6 switches them on or off.
 
 **Drawings.** A plan can have several, such as "West yard" and "Water". Each can be hidden on its own, and so can each sort of thing on the left.
@@ -69,7 +84,7 @@ Another mod can tell Planner that you built something. Without one, select it an
 
 ## Your files
 Everything is in the `planner` folder of your Dirt Town profile (`%APPDATA%\Dirt Town\<number>\planner`): `plans`, one for each save, and `blueprints`.
-Planner never writes to your saves. Take the mod out and they load as before.
+Your plan is kept beside your saves, not in them. The one thing that changes a map is **Move things**: what you moved stands there when you save. Take the mod out and your saves load as before.
 
 Keys: `mod_configs\planner.ini` in the game's folder. The game picks up a change within a second.
 
@@ -86,5 +101,5 @@ DIRT_TOWN="/mnt/c/.../Dirt Town" ./build.sh install
 `src/plan` knows nothing of the game and is what the tests try. `src/game` is the only part that does: all addresses are in `build.h`,
 each with the bytes that must be there. If one does not match, Planner stays off.
 
-## Licence
+## License
 MIT, see [LICENSE](LICENSE). What it is built with: [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -56,6 +56,8 @@ class History {
 public:
     void Begin(const Pieces& all);
     bool End(const Pieces& all);                                   // false: nothing changed, so there is nothing to undo
+    void Cancel(Pieces& all);                                      // in place of End: all is again as it was at Begin
+    const std::map<uint32_t, Piece>& Before() const { return start; }
     void Merge();                                                  // the last two become one, as turning a wheel is one thing done
     bool Undo(Pieces& all);
     bool Redo(Pieces& all);
@@ -66,6 +68,7 @@ private:
     struct Was { bool had = false, has = false; Piece before, after; };
     using Step = std::map<uint32_t, Was>;
     static void Apply(Pieces& all, const Step& s, bool back);
+    Step Changed(const Pieces& all) const;
     std::map<uint32_t, Piece> start; std::vector<Step> done, undone;
 };
 }

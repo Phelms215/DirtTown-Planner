@@ -10,6 +10,18 @@ static bool Color(const std::string& s, unsigned* out) {
     if (s.size() != 7 || s[0] != '#') return false;
     char* end = nullptr; *out = (unsigned)strtoul(s.c_str() + 1, &end, 16); return !*end;
 }
+unsigned Catalog::Next() { static unsigned n = 0; return ++n; }
+static bool Path(const std::string& s) { const size_t cut = s.find('/'); return Id(s.substr(0, cut)) && (cut == std::string::npos || Id(s.substr(cut + 1))); }
+bool Catalog::Tell(Tab t, std::string* why) {
+    if (!Path(t.id) || t.title.empty() || !std::isfinite(t.order)) { if (why) *why = "a tab needs an id such as \"power\" or \"power/supports\", and a title"; return false; }
+    changes = Next(); for (Tab& o : tabs) if (o.id == t.id) { o = std::move(t); return true; }
+    tabs.push_back(std::move(t)); return true;
+}
+bool Catalog::Under(const std::string& type, const std::vector<std::string>& v, std::string* why) {
+    for (const std::string& s : v) if (!Path(s)) { if (why) *why = type + ": \"" + s + "\" is no place in the menu. It should read \"power/supports\""; return false; }
+    for (Thing& t : things) if (t.type == type) { t.tabs = v; changes = Next(); return true; }
+    if (why) *why = type + ": there is no kind of that name yet"; return false;
+}
 static bool ReadUse(const std::string& s, Use* u) {
     std::istringstream in(s); std::string per, more; u->per_metre = false;
     if (!(in >> u->item >> u->amount) || !Id(u->item) || !std::isfinite(u->amount) || u->amount < 0) return false;
@@ -35,10 +47,13 @@ bool Catalog::Tell(Thing t, std::string* why) {
     if (t.on_top) t.spread = true;
     if (t.spread && t.shape != Shape::thing) return no("is drawn from corner to corner, so it has to be a thing");
     if (t.upright && (t.shape != Shape::line || t.join || t.h < .1)) return no("stands upright, so it has to be a line without join, and with a height");
+    if (t.cover) t.on_wall = true;
+    if (t.run && (t.shape != Shape::line || t.join || t.upright)) return no("runs along walls, so it has to be a line without join, and not upright");
+    for (const std::string& s : t.tabs) if (!Path(s)) return no("has a place in the menu that should read \"power/supports\"");
     if (t.opening + t.on_wall + t.on_ceiling + t.spread > 1 || ((t.opening || t.on_wall || t.on_ceiling) && t.shape != Shape::thing)) return no("can only be one of these: an opening, on a wall, on a ceiling, or drawn from corner to corner");
     if (t.spread) for (const char* key : { "length", "width" }) if (std::none_of(t.options.begin(), t.options.end(), [&](const Option& o) { return o.key == key; })) { const double v = *key == 'w' ? t.w : t.l; t.options.insert(t.options.begin(), { key, *key == 'w' ? "Width" : "Length", "m", std::min(.5, v), std::max(60., v), .25, v }); }
     for (const Option& o : t.options) if (!Id(o.key) || o.title.empty() || !std::isfinite(o.least + o.most + o.step + o.usual) || o.step <= 0 || o.least > o.usual || o.usual > o.most) return no("has an option that needs a key, a title, a step, and its usual value between the least and the most");
-    for (Thing& o : things) if (o.type == t.type) { o = std::move(t); return true; }
+    changes = Next(); for (Thing& o : things) if (o.type == t.type) { o = std::move(t); return true; }
     LayerOf(t.layer); things.push_back(std::move(t)); return true;
 }
 
@@ -55,6 +70,7 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         if (!Id(l.id) || l.id.size() >= 24 || l.title.empty() || !Color(t->Text("color"), &l.color)) { bad("a [[section]] needs an id, a title and a color such as \"#2864dc\""); continue; }
         Tell(l, nullptr);
     }
+    for (const Table* t : d.All("tab")) if (!Tell(Tab{ t->Text("id"), t->Text("title"), t->Number("order", 500) }, &why)) bad(why);
     for (const Table* t : d.All("kind")) {
         Thing k; k.from = from; k.type = t->Text("type"); k.title = t->Text("title"); k.about = t->Text("about"); k.layer = t->Text("section"); k.link = t->Text("link"); k.model = t->Text("model"); if (!k.model.empty() && !folder.empty()) k.model = folder + "/" + k.model; k.solid = t->Text("solid"); if (!k.solid.empty() && !folder.empty()) k.solid = folder + "/" + k.solid;
         const std::string shape = t->Text("shape", "thing"); k.shape = shape == "line" ? Shape::line : shape == "road" ? Shape::road : Shape::thing;
@@ -62,8 +78,8 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         const std::vector<double> size = t->Numbers("size"); if (size.size() != 3) { bad(k.type + ": needs size = [wide, long, high]"); continue; }
         k.w = size[0]; k.l = size[1]; k.h = size[2]; k.free = t->Flag("free"); k.hidden = t->Flag("hidden");
         k.step = t->Number("step"); const std::string color = t->Text("color"), on = t->Text("on"); if (!color.empty() && !Color(color, &k.color)) { bad(k.type + ": its color should read like \"#2864dc\""); continue; }
-        k.spread = t->Flag("spread"); k.upright = t->Flag("upright"); k.opening = on == "opening"; k.on_wall = on == "wall"; k.on_ceiling = on == "ceiling"; k.on_top = on == "top";
-        if (!on.empty() && !k.opening && !k.on_wall && !k.on_ceiling && !k.on_top) { bad(k.type + ": on is \"wall\", \"opening\", \"ceiling\" or \"top\""); continue; }
+        k.spread = t->Flag("spread"); k.upright = t->Flag("upright"); k.opening = on == "opening"; k.on_wall = on == "wall"; k.on_ceiling = on == "ceiling"; k.on_top = on == "top"; k.cover = on == "side"; k.run = t->Flag("run"); k.tabs = t->Texts("tabs");
+        if (!on.empty() && !k.opening && !k.on_wall && !k.on_ceiling && !k.on_top && !k.cover) { bad(k.type + ": on is \"wall\", \"side\", \"opening\", \"ceiling\" or \"top\""); continue; }
         bool set = true; for (const std::string& s : t->Texts("options")) { Option o; if (ReadOption(s, &o)) k.options.push_back(o); else { bad(k.type + ": \"" + s + "\" in options should read \"key, Title, unit, least, most, step, usual\""); set = false; } } if (!set) continue;
         bool ok = true; for (const std::string& s : t->Texts("needs")) { Use u; if (ReadUse(s, &u)) k.uses.push_back(u); else { bad(k.type + ": \"" + s + "\" in needs should read \"item amount\" or \"item amount m\""); ok = false; } }
         if (ok && !Tell(k, &why)) bad(why);
