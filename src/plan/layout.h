@@ -19,10 +19,11 @@ std::vector<Spot> Row(const Thing& t, Dot from, Dot to, float yaw, const Pieces&
 // Things that lie flat and side by side fill a rectangle: pads, gravel
 std::vector<Spot> Fill(const Thing& t, Dot from, Dot to, const Pieces& all, double near_);
 bool Flat(const Thing& t);                                         // a pad or gravel: dragging makes a bigger one, and all of it lies at one height
-double Height(const Thing& t, const Spot& s, const Ground& g);     // the highest ground under it, 0 off the map
+double Height(const Size& e, const Spot& s, const Ground& g);      // the highest ground under it, 0 off the map
 
+bool Bears(const Thing& t);                                        // things stand on it: a pad, or a foundation
 const Piece* PadUnder(const Thing& t, double x, double z, const Pieces& all, const Catalog& c, uint32_t self = 0);      // the pad this would stand on, or null
-double Foot(const Thing& t, const Spot& s, const Pieces& all, const Catalog& c, const Ground& g, uint32_t self = 0);      // on top of the pad that is there, or on the ground
+double Foot(const Thing& t, const Spot& s, const Pieces& all, const Catalog& c, const Ground& g, uint32_t self = 0, const Size* size = nullptr);      // on top of the pad that is there, or on the ground
 struct Along { double x, z, ground, y; };
 struct Course {                                                    // the way of a line or road that is being drawn
     std::vector<Along> p; double length = 0; std::string say;      // say: what its mod tells the player about it
@@ -31,7 +32,7 @@ struct Course {                                                    // the way of
     uint32_t first_line = 0, last_line = 0;                        // or lines it joins somewhere along their way
 };
 // Through these places. join: how close counts as joining on, in metres. draft: a piece with the options the player has set
-Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, const Pieces& all, const Ground& g, double join);
+Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, const Pieces& all, const Catalog& c, const Ground& g, double join);
 struct Warning { std::string text; double x, z; };
 std::vector<Warning> Check(const Catalog& c, const Pieces& all);
 bool Covers(const Thing& t, const Piece& p, double x, double z, double more);      // is this point on it

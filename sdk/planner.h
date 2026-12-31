@@ -15,7 +15,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define PLANNER_API 2      // `version` in the table says which one the player has: ask it before you use what came later
+#define PLANNER_API 3      // `version` in the table says which one the player has: ask it before you use what came later
 
 // What a piece is doing. Planner only draws holograms for PLANNED ones.
 enum { PLAN_PLANNED = 0, PLAN_BUILT = 1, PLAN_DAMAGED = 2 };
@@ -29,7 +29,14 @@ enum {
 // Extras, added together.
 enum {
     PLAN_FREE = 1,       // any spot and any angle. Without it a thing snaps to the ground's 25 cm grid and quarter turns
-    PLAN_HIDDEN = 2      // the player cannot pick it from the list; only your mod adds it
+    PLAN_HIDDEN = 2,     // the player cannot pick it from the list; only your mod adds it
+    // since version 3, for building in 3D. The map knows them as well
+    PLAN_SPREAD = 4,     // THING: drawn from corner to corner, like a foundation. Its options "width" and "length" take that size; Planner adds them when you have none
+    PLAN_UPRIGHT = 8,    // LINE without join: stands upright, like a wall. w is its thickness, h its height
+    PLAN_OPENING = 16,   // THING: goes in an upright line and leaves a hole of its size there, like a door. w runs along the wall. An option "sill" is how high it starts
+    PLAN_ON_WALL = 32,   // THING: hangs on the side of something, like an outlet. Its back is against the wall
+    PLAN_ON_CEILING = 64,// THING: hangs below something, like a lamp
+    PLAN_ON_TOP = 128    // SPREAD: lies on walls, like an upper floor or a roof. A click covers all walls that hang together
 };
 
 typedef struct PlanPiece {
@@ -54,6 +61,7 @@ typedef struct PlanSection {
 } PlanSection;
 
 // Something the player may set on a piece, before it is placed or after: a width, a size, a rating. Kept as a note under its key.
+// Since version 3 a piece is as big as its options "width", "length" and "height" say, when its kind has those.
 typedef struct PlanOption {
     const char* key;
     const char* title;   // "Width"
@@ -99,6 +107,56 @@ typedef struct PlanKind {
     int (*needs)(const PlanPiece* piece, PlanNeed* out, int most);
 } PlanKind;
 
+// ---- since version 3: what a kind looks like, and hot bars
+// Your fields of these two may grow in a later version: set `size` to sizeof of it, and the rest you do not use to 0.
+typedef struct PlanFace { PlanPoint p[4]; } PlanFace;             // four corners, in turn. A triangle has the last one twice
+
+// What pieces of a kind look like, when that is no box and depends on what the player set: a roof with its slope. Told apart from
+// PlanKind, for a kind that is there already
+typedef struct PlanForm {
+    int size;
+    const char* type;
+    unsigned color;      // 0xRRGGBB, its own colour. 0: its section's
+    // its sides, in its own space: x to its left, y up from its foot, z forward, from its middle. Returns how many. Null: a box of its size
+    int (*faces)(const PlanPiece* piece, PlanFace* out, int most);
+} PlanForm;
+
+// Where the player points while building in 3D
+enum { PLAN_AIM_NOTHING = 0, PLAN_AIM_GROUND = 1, PLAN_AIM_PIECE = 2 };
+typedef struct PlanAim {
+    int what;
+    uint32_t piece;      // the piece one looks at, or 0
+    double at[3];        // the place on it
+    float out[3];        // which way its surface looks there: 0, 1, 0 is a floor
+    double from[3];      // the eye
+    float way[3];        // the way it looks
+    double away;         // metres
+} PlanAim;
+
+// One place on a hot bar
+typedef struct PlanSlot {
+    const char* title;   // what the player reads. Null: the title of its kind
+    const char* type;    // a kind: Planner lets the player place it. Null: a tool of yours, see `aim` and `use`
+    const char* count;   // a few letters in its corner, such as "12". Null: none
+    unsigned color;      // of a tool's picture. 0: its kind's, or grey
+} PlanSlot;
+enum {
+    PLAN_BAR_BUILD = 1,  // one of the bars while building in 3D. The player goes from one to the next with Tab, and may put other things on it
+    PLAN_BAR_WORLD = 2   // shown out in the world, on foot, while you ask for it with ShowBar. You say which slot is in hand with Pick, from your own keys
+};
+typedef struct PlanBar {
+    int size;
+    const char* id;      // your own, such as "mymod.parts"
+    const char* title;
+    int flags;
+    const PlanSlot* slots; int slot_count;      // at most 9
+    // any of these may be null. slot: from 0
+    void (*taken)(int slot);                                      // this one is in hand now. -1: none
+    int (*aim)(int slot, const PlanAim* aim, char* say, int n);   // a tool, each picture while it is in hand in 3D: draw with Sketch what it would do, and say it. Return 0 when it cannot be done there
+    void (*use)(int slot, const PlanAim* aim, int button);        // a tool, clicked. 0: left, 1: right
+    void (*turn)(int slot, int way);                              // a tool, R: 1, or -1 with Shift
+} PlanBar;
+
 typedef struct PlannerApi {
     int version;
 
@@ -140,6 +198,19 @@ typedef struct PlannerApi {
     // ---- since version 2, Planner 0.1.1
     // Moves and turns a piece: its id, notes and lines stay. y as NAN: onto the ground. 0: there is none, or it is a line, which follows its ends
     int (*Move)(uint32_t id, double x, double y, double z, float yaw);
+
+    // ---- since version 3, Planner 0.2.0
+    int (*Form)(const PlanForm* form);                            // what a kind looks like. Tell the kind first. 0: the log says what is wrong with it
+    int (*Size)(const PlanPiece* piece, double wide_long_high[3]);      // as the player set it. An upright line: its thickness, length and height
+    int (*Openings)(uint32_t line, PlanPiece* out, int most);     // the doors and windows in an upright line. Returns how many
+    int (*Bar)(const PlanBar* bar);                               // adds a hot bar, or replaces the one with the same id. slot_count 0: takes it away
+    void (*ShowBar)(const char* id, int on);                      // a PLAN_BAR_WORLD one
+    void (*Pick)(const char* id, int slot);                       // takes a slot in hand. -1: none
+    int (*InHand)(const char* id);                                // the slot in hand. -1: none, or another bar is up
+    void (*Build)(int on);                                        // starts and stops building in 3D
+    int (*Building)(void);                                        // 1 while the player does
+    int (*Aim)(PlanAim* out);                                     // 0 when the player is not building in 3D
+    void (*Sketch)(const double from[3], const double to[3], unsigned color);      // a thin bright line in the world, for this picture only. Call it from `aim`
 } PlannerApi;
 
 typedef const PlannerApi* (*PlannerGetFn)(int version);

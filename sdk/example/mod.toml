@@ -1,5 +1,5 @@
 name = "Planner SDK example"
-version = "0.1.0"
+version = "0.2.0"
 author = "Phelms215"
 description = "Shows modders how to add to Planner. Players do not need it."
 loader = "4.0"
@@ -9,3 +9,8 @@ events = ["tick"]
 name = "build"
 default = "none"
 help = "Builds the planned flag pole you stand at."
+
+[[setting]]
+name = "belt"
+default = "none"
+help = "Shows the example's tool belt while on foot."

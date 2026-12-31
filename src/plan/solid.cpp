@@ -1,0 +1,148 @@
+#include "solid.h"
+#include <algorithm>
+#include <cmath>
+
+namespace plan {
+bool Stands(const Piece& p, const Pieces& all, const Catalog& c, Wall* o) {
+    if (p.ends.size() != 2) return false;
+    const Thing* t = c.Find(p.type); if (!t || !t->upright) return false;
+    const Piece *a = all.Get(p.ends[0]), *b = all.Get(p.ends[1]); if (!a || !b) return false;
+    const Size s = Extent(*t, p); o->id = p.id; o->t = t; o->thick = s.w; o->high = s.h; o->a = { a->at[0], a->at[1], a->at[2] }; o->b = { b->at[0], b->at[1], b->at[2] };
+    o->m = std::hypot(o->b.x - o->a.x, o->b.z - o->a.z); if (o->m < .01) return false;
+    o->way = { (o->b.x - o->a.x) / o->m, 0, (o->b.z - o->a.z) / o->m }; return true;
+}
+std::vector<Wall> Walls(const Pieces& all, const Catalog& c) { std::vector<Wall> v; Wall w; for (const auto& [id, p] : all.All()) if (Stands(p, all, c, &w)) v.push_back(w); return v; }
+bool Fits(const Wall& w, const Thing& t, const Piece& p, Hole* o) {
+    if (!t.opening || !p.ends.empty() || std::fabs(w.Off(p.at[0], p.at[2])) > w.thick / 2 + .1) return false;
+    const double x = w.Along(p.at[0], p.at[2]), low = p.at[1] - w.a.y; if (x < -.05 || x > w.m + .05 || low < -.1 || low > w.high) return false;
+    if (std::fabs(std::cos(p.yaw) * w.way.x - std::sin(p.yaw) * w.way.z) < .95) return false;      // its width runs along the wall
+    const Size s = Extent(t, p); *o = { p.id, x - s.w / 2, x + s.w / 2, std::max(0., low), low + s.h }; return true;
+}
+std::vector<Hole> Holes(const Wall& w, const Pieces& all, const Catalog& c, uint32_t but) {
+    std::vector<Hole> v; Hole h; for (const auto& [id, p] : all.All()) if (id != but && p.ends.empty()) if (const Thing* t = c.Find(p.type); t && t->opening && Fits(w, *t, p, &h)) v.push_back(h);
+    std::sort(v.begin(), v.end(), [](const Hole& a, const Hole& b) { return a.from < b.from; }); return v;
+}
+
+// ---- what it looks like
+static V3 Turned(double x, double y, double z, const Piece& p) { const double s = std::sin(p.yaw), c = std::cos(p.yaw); return { p.at[0] + x * c + z * s, p.at[1] + y, p.at[2] - x * s + z * c }; }
+static Face Quad(V3 a, V3 b, V3 c, V3 d) { return { { { a.x, a.y, a.z }, { b.x, b.y, b.z }, { c.x, c.y, c.z }, { d.x, d.y, d.z } } }; }
+static void Edges(Solid* s, V3 a, V3 b, V3 c, V3 d) { s->edges.push_back({ a, b }); s->edges.push_back({ b, c }); s->edges.push_back({ c, d }); s->edges.push_back({ d, a }); }
+// The solid parts of a wall: upright strips between its openings, each from one height to another
+struct Strip { double from, to, low, high; };
+static std::vector<Strip> Strips(double x0, double x1, double high, const std::vector<Hole>& holes) {
+    std::vector<double> at{ x0, x1 }; for (const Hole& h : holes) for (double x : { h.from, h.to }) if (x > x0 && x < x1) at.push_back(x);
+    std::sort(at.begin(), at.end()); std::vector<Strip> v;
+    for (size_t i = 0; i + 1 < at.size(); i++) {
+        if (at[i + 1] - at[i] < 1e-4) continue;
+        const double mid = (at[i] + at[i + 1]) / 2; std::vector<std::pair<double, double>> gone; for (const Hole& h : holes) if (h.from < mid && h.to > mid) gone.push_back({ h.low, std::min(h.high, high) });
+        std::sort(gone.begin(), gone.end()); double y = 0; for (const auto& [lo, hi] : gone) { if (lo > y + 1e-4) v.push_back({ at[i], at[i + 1], y, lo }); y = std::max(y, hi); } if (y < high - 1e-4) v.push_back({ at[i], at[i + 1], y, high });
+    }
+    return v;
+}
+// Walls that meet at a corner reach through it, or there would be a notch
+static double Reach(const Wall& w, const std::vector<Wall>& all, V3 end) {
+    double more = 0; for (const Wall& o : all) if (o.id != w.id && std::fabs(o.a.y - w.a.y) < .3 && std::fabs(o.way.x * w.way.z - o.way.z * w.way.x) > .1) for (const V3& e : { o.a, o.b }) if (std::hypot(e.x - end.x, e.z - end.z) < .05) more = std::max(more, o.thick / 2);
+    return more;
+}
+static Solid WallShape(const Wall& w, const Pieces& all, const Catalog& c) {
+    Solid s; const std::vector<Hole> holes = Holes(w, all, c); std::vector<Wall> near_; for (const auto& [id, p] : all.All()) if (p.ends.size() == 2 && id != w.id) { const Piece& self = *all.Get(w.id); if (p.ends[0] == self.ends[0] || p.ends[1] == self.ends[0] || p.ends[0] == self.ends[1] || p.ends[1] == self.ends[1]) if (Wall o; Stands(p, all, c, &o)) near_.push_back(o); }
+    const double x0 = -Reach(w, near_, w.a), x1 = w.m + Reach(w, near_, w.b), t = w.thick / 2; auto At = [&](double x, double y, double side) { return V3{ w.a.x + w.way.x * x + w.way.z * side, w.a.y + y, w.a.z + w.way.z * x - w.way.x * side }; };
+    for (const Strip& q : Strips(x0, x1, w.high, holes)) for (double side : { -t, t }) s.faces.push_back(Quad(At(q.from, q.low, side), At(q.to, q.low, side), At(q.to, q.high, side), At(q.from, q.high, side)));
+    s.faces.push_back(Quad(At(x0, w.high, -t), At(x1, w.high, -t), At(x1, w.high, t), At(x0, w.high, t)));
+    for (double x : { x0, x1 }) s.faces.push_back(Quad(At(x, 0, -t), At(x, 0, t), At(x, w.high, t), At(x, w.high, -t)));
+    for (double side : { -t, t }) Edges(&s, At(x0, 0, side), At(x1, 0, side), At(x1, w.high, side), At(x0, w.high, side));
+    for (double x : { x0, x1 }) { s.edges.push_back({ At(x, 0, -t), At(x, 0, t) }); s.edges.push_back({ At(x, w.high, -t), At(x, w.high, t) }); }
+    for (const Hole& h : holes) {
+        const double lo = std::max(x0, h.from), hi = std::min(x1, h.to), top = std::min(h.high, w.high); if (hi <= lo) continue;
+        for (double x : { lo, hi }) s.faces.push_back(Quad(At(x, h.low, -t), At(x, h.low, t), At(x, top, t), At(x, top, -t)));
+        s.faces.push_back(Quad(At(lo, top, -t), At(hi, top, -t), At(hi, top, t), At(lo, top, t))); if (h.low > .01) s.faces.push_back(Quad(At(lo, h.low, -t), At(hi, h.low, -t), At(hi, h.low, t), At(lo, h.low, t)));
+        for (double side : { -t, t }) Edges(&s, At(lo, h.low, side), At(hi, h.low, side), At(hi, top, side), At(lo, top, side));
+    }
+    return s;
+}
+Solid Shape3(const Piece& p, const Pieces& all, const Catalog& c) {
+    Solid s; const Thing* t = c.Find(p.type); if (!t) return s;
+    if (Wall w; Stands(p, all, c, &w)) return WallShape(w, all, c);
+    if (!p.ends.empty()) return s;
+    if (t->faces) {
+        for (const Face& f : t->faces(p)) {
+            V3 q[4]; for (int i = 0; i < 4; i++) q[i] = Turned(f.p[i][0], f.p[i][1], f.p[i][2], p);
+            s.faces.push_back(Quad(q[0], q[1], q[2], q[3]));
+            for (int i = 0; i < 4; i++) {                          // an edge two faces share is there once
+                const V3 a = q[i], b = q[(i + 1) % 4]; auto Same = [](V3 u, V3 v) { return std::fabs(u.x - v.x) + std::fabs(u.y - v.y) + std::fabs(u.z - v.z) < 1e-3; }; if (Same(a, b)) continue;
+                if (std::none_of(s.edges.begin(), s.edges.end(), [&](const Edge& e) { return (Same(e.a, a) && Same(e.b, b)) || (Same(e.a, b) && Same(e.b, a)); })) s.edges.push_back({ a, b });
+            }
+        }
+        if (!s.faces.empty()) return s;
+    }
+    const Size e = Extent(*t, p); const double x = e.w / 2, z = e.l / 2, h = std::max(e.h, .02); auto At = [&](double i, double y, double j) { return Turned(i * x, y, j * z, p); };
+    for (double y : { 0., h }) { s.faces.push_back(Quad(At(-1, y, -1), At(-1, y, 1), At(1, y, 1), At(1, y, -1))); Edges(&s, At(-1, y, -1), At(-1, y, 1), At(1, y, 1), At(1, y, -1)); }
+    for (int i = 0; i < 4; i++) { static const double X[] = { -1, -1, 1, 1 }, Z[] = { -1, 1, 1, -1 }; const int j = (i + 1) % 4; s.faces.push_back(Quad(At(X[i], 0, Z[i]), At(X[j], 0, Z[j]), At(X[j], h, Z[j]), At(X[i], h, Z[i]))); s.edges.push_back({ At(X[i], 0, Z[i]), At(X[i], h, Z[i]) }); }
+    return s;
+}
+
+// ---- what one looks at
+// A box: middle of its foot, its own left and forward, half its width and length, and its height
+static bool Box(const Ray& r, V3 foot, V3 left, V3 ahead, double w, double l, double h, double* away, V3* out) {
+    const V3 d = r.from - foot; const double from[3] = { Dot3(d, left), d.y, Dot3(d, ahead) }, way[3] = { Dot3(r.way, left), r.way.y, Dot3(r.way, ahead) }, lo[3] = { -w, 0, -l }, hi[3] = { w, h, l };
+    double in = -1e9, end = 1e9; int side = 0; for (int i = 0; i < 3; i++) {
+        if (std::fabs(way[i]) < 1e-9) { if (from[i] < lo[i] || from[i] > hi[i]) return false; continue; }
+        double a = (lo[i] - from[i]) / way[i], b = (hi[i] - from[i]) / way[i]; if (a > b) std::swap(a, b);
+        if (a > in) { in = a; side = i; } end = std::min(end, b);
+    }
+    if (in > end || in < 0) return false;                          // in < 0: one is inside it, or it lies behind
+    *away = in; const double s = way[side] > 0 ? -1 : 1; *out = side == 0 ? left * s : side == 1 ? V3{ 0, s, 0 } : ahead * s; return true;
+}
+static bool Triangle(const Ray& r, V3 a, V3 b, V3 c, double* away, V3* out) {
+    const V3 u = b - a, v = c - a, n{ u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x }; const double m = std::sqrt(Dot3(n, n)), d = Dot3(n, r.way); if (m < 1e-9 || std::fabs(d) < 1e-9 * m) return false;
+    const double t = Dot3(n, a - r.from) / d; if (t < 0) return false;
+    const V3 p = r.from + r.way * t - a; const double uu = Dot3(u, u), uv = Dot3(u, v), vv = Dot3(v, v), pu = Dot3(p, u), pv = Dot3(p, v), det = uu * vv - uv * uv, i = (pu * vv - pv * uv) / det, j = (pv * uu - pu * uv) / det;
+    if (i < -1e-6 || j < -1e-6 || i + j > 1 + 1e-6) return false;
+    *away = t; *out = n * ((d > 0 ? -1 : 1) / m); return true;
+}
+static double Beside(const Ray& r, V3 a, V3 b, double* away) {     // how far the ray passes from a stretch of line
+    const V3 u = b - a, w = r.from - a; const double uu = std::max(1e-9, Dot3(u, u)), ur = Dot3(u, r.way), uw = Dot3(u, w), rw = Dot3(r.way, w), det = uu - ur * ur; double q = det > 1e-9 ? (uw - ur * rw) / det : 0; q = std::clamp(q, 0., 1.);
+    const V3 p = a + u * q; const double t = std::max(0., Dot3(p - r.from, r.way)); const V3 d = r.from + r.way * t - p; *away = t; return std::sqrt(Dot3(d, d));
+}
+bool Cast(const Ray& r, const Pieces& all, const Catalog& c, const Ground& g, double reach, const Seen& seen, Hit* o) {
+    *o = {}; o->away = reach; double away; V3 out;
+    auto Take = [&](uint32_t id) { if (away < o->away) { o->away = away; o->piece = id; o->ground = false; o->out = out; } };
+    for (const auto& [id, p] : all.All()) {
+        const Thing* t = c.Find(p.type); if (!t || (seen && !seen(p))) continue;
+        if (Wall w; Stands(p, all, c, &w)) { const V3 left{ w.way.z, 0, -w.way.x }; for (const Strip& s : Strips(0, w.m, w.high, Holes(w, all, c))) if (Box(r, w.a + w.way * ((s.from + s.to) / 2) + V3{ 0, s.low, 0 }, left, w.way, w.thick / 2, (s.to - s.from) / 2, s.high - s.low, &away, &out)) Take(id); continue; }
+        if (!p.ends.empty()) {
+            if (t->shape != Shape::line) continue;
+            const Piece *a = all.Get(p.ends[0]), *b = all.Get(p.ends[1]); if (!a || !b) continue;
+            std::vector<Point> v; if (t->path) v = t->path(p, 0); if (v.size() < 2) v = { { a->at[0], a->at[1], a->at[2] }, { b->at[0], b->at[1], b->at[2] } };
+            for (size_t i = 0; i + 1 < v.size(); i++) if (Beside(r, { v[i].x, v[i].y, v[i].z }, { v[i + 1].x, v[i + 1].y, v[i + 1].z }, &away) < std::max(.08, t->w / 2) + away * .006) { out = r.way * -1; Take(id); }
+            continue;
+        }
+        if (t->faces) {
+            for (const Face& f : t->faces(p)) { V3 q[4]; for (int i = 0; i < 4; i++) q[i] = Turned(f.p[i][0], f.p[i][1], f.p[i][2], p); if (Triangle(r, q[0], q[1], q[2], &away, &out) || Triangle(r, q[0], q[2], q[3], &away, &out)) Take(id); }
+            continue;
+        }
+        const Size e = Extent(*t, p); const double s = std::sin(p.yaw), k = std::cos(p.yaw);
+        if (Box(r, { p.at[0], p.at[1], p.at[2] }, { k, 0, -s }, { s, 0, k }, e.w / 2, e.l / 2, std::max(e.h, .02), &away, &out)) { if (t->opening) away -= .02; Take(id); }      // a door is taken before the wall it is in
+    }
+    double was = 0; const double step = .25;                       // the ground, a bit at a time, then exactly
+    for (double d = 0; d <= o->away + step; d += step + d * .01) {
+        const V3 p = r.from + r.way * d; const double y = g(p.x, p.z); if (!std::isfinite(y) || p.y > y) { was = d; continue; }
+        double lo = was, hi = d; for (int i = 0; i < 20; i++) { const double m = (lo + hi) / 2; const V3 q = r.from + r.way * m; const double h = g(q.x, q.z); (std::isfinite(h) && q.y <= h ? hi : lo) = m; }
+        if (hi < o->away) {
+            o->away = hi; o->piece = 0; o->ground = true; o->out = { 0, 1, 0 }; const V3 q = r.from + r.way * hi;
+            for (const auto& [id, l] : all.All()) if (l.ends.size() == 2 && (!seen || seen(l))) if (const Thing* t = c.Find(l.type); t && t->shape == Shape::road) if (const Piece *a = all.Get(l.ends[0]), *b = all.Get(l.ends[1]); a && b) {      // the road that is planned there
+                const double ux = b->at[0] - a->at[0], uz = b->at[2] - a->at[2], s = std::clamp(((q.x - a->at[0]) * ux + (q.z - a->at[2]) * uz) / std::max(1e-6, ux * ux + uz * uz), 0., 1.); if (std::hypot(q.x - a->at[0] - ux * s, q.z - a->at[2] - uz * s) <= Wide(*t, l) / 2) { o->piece = id; break; }
+            }
+        }
+        break;
+    }
+    o->at = r.from + r.way * o->away; return o->piece || o->ground;
+}
+bool Level(const Ray& r, double y, double reach, V3* out) { if (std::fabs(r.way.y) < 1e-4) return false; const double m = (y - r.from.y) / r.way.y; if (m < .05 || m > reach) return false; *out = r.from + r.way * m; return true; }
+uint32_t Toward(const Ray& r, const Pieces& all, const Catalog& c, double reach, const Seen& takes) {
+    uint32_t best = 0; double least = .06; for (const auto& [id, p] : all.All()) if (p.ends.empty()) if (const Thing* t = c.Find(p.type); t && (!takes || takes(p))) {
+        const double h = Extent(*t, p).h; for (int i = 0; i <= 4; i++) { const V3 v = V3{ p.at[0], p.at[1] + h * i / 4, p.at[2] } - r.from; const double m = Dot3(v, r.way); if (m < .3 || m > reach) continue; const V3 o = v - r.way * m; const double off = std::max(0., std::sqrt(Dot3(o, o)) - std::max(t->w, t->l) / 2) / m; if (off < least) { least = off; best = id; } }
+    }
+    return best;
+}
+}

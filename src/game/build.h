@@ -14,6 +14,7 @@ struct GameBuild {
     int pos_slot;                                                 // a machine's position, in its table of methods
     Call frame; Routine frame_fn;                                 // runs once for each picture, when its list has been made
     uint32_t materials, grid; Routine cell;                       // the ground
+    uint32_t camera; Call after_camera; Routine after_fn;         // of the site: the place of the eye, and further on the way it looks. The call is the first one after the game has set it for a picture
 };
 inline const GameBuild kBuilds[] = {
     { "8bc760ee0dcf",
@@ -26,7 +27,8 @@ inline const GameBuild kBuilds[] = {
       { 0xD19D00, "c5e057db448b81202c0000c5fa10a124" },
       30,
       { 0xEACF04, 0xF0E630 }, { 0xF0E630, "5756534883ec30c5f9efc04889cec5fa" },
-      0x31B8, 0x3978, { 0x8F9FB0, "5756534c8b89580800" } },
+      0x31B8, 0x3978, { 0x8F9FB0, "5756534c8b89580800" },
+      0x35CC0, { 0x974283, 0xD5A0C0 }, { 0xD5A0C0, "555756534989cb80b9ba630100000f85" } },
 };
 inline const GameBuild* FindBuild(const char* id) { for (const GameBuild& b : kBuilds) if (id && !strcmp(id, b.id)) return &b; return nullptr; }
 inline bool Matches(const uint8_t* game, const Routine& r) {

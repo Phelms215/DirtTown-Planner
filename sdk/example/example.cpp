@@ -37,6 +37,21 @@ static void Check() {                                              // all string
         if (sum > SOCKET) { char s[96]; snprintf(s, sizeof s, "These lights draw %.0f W. One socket gives %.0f", sum, SOCKET); planner->Warn(v[i].id, s); }
     }
 }
+// A hot bar: things to place, and a tool of our own that draws in the world while it is in hand
+static double from[3]; static bool measuring = false;
+static void Taken(int) { measuring = false; }
+static int Aim(int, const PlanAim* a, char* say, int n) {          // the tape: the only slot without a kind
+    if (a->what == PLAN_AIM_NOTHING) { snprintf(say, (size_t)n, "Point at something"); return 0; }
+    if (!measuring) { snprintf(say, (size_t)n, "Click where to measure from"); return 1; }
+    planner->Sketch(from, a->at, 0xFFD040); snprintf(say, (size_t)n, "%.2f m", std::sqrt((a->at[0] - from[0]) * (a->at[0] - from[0]) + (a->at[1] - from[1]) * (a->at[1] - from[1]) + (a->at[2] - from[2]) * (a->at[2] - from[2]))); return 1;
+}
+static void Use(int, const PlanAim* a, int button) { measuring = button == 0; if (measuring) memcpy(from, a->at, sizeof from); }
+static void AddBars() {
+    const PlanSlot slots[] = { { nullptr, POLE }, { nullptr, LIGHTS }, { nullptr, "example.barrier" }, { "Tape measure", nullptr, nullptr, 0xE0B020 } };
+    PlanBar b{}; b.size = sizeof b; b.id = "example.bar"; b.title = "SDK example"; b.flags = PLAN_BAR_BUILD; b.slots = slots; b.slot_count = 4; b.taken = Taken; b.aim = Aim; b.use = Use; planner->Bar(&b);
+    const PlanSlot foot[] = { { "Hammer", nullptr, nullptr, 0x9A6A3C }, { "Nails", nullptr, "120", 0x808890 } };      // one for on foot. Which slot is in hand is ours to say
+    PlanBar w{}; w.size = sizeof w; w.id = "example.belt"; w.title = "Tool belt"; w.flags = PLAN_BAR_WORLD; w.slots = foot; w.slot_count = 2; planner->Bar(&w); planner->Pick("example.belt", 0);
+}
 static void Join() {                                               // from the first tick, so it does not matter which mod loads first
     planner = PlannerBind(); if (!planner) { ml->Log(MOD, "Planner is not installed: nothing to do"); return; }
     const PlanSection section = { "example", "SDK example", 0x3C9A8C, Check }; planner->Section(&section);
@@ -44,9 +59,11 @@ static void Join() {                                               // from the f
     k.shape = PLAN_THING; k.flags = PLAN_FREE; k.w = k.l = .4f; k.h = 8; k.step = 20; k.link = LIGHTS; k.needs = PoleNeeds; planner->Tell(&k);
     const PlanOption bulb = { "bulb", "Each bulb", "W", 5, 60, 5, 10 }; PlanKind l{}; l.type = LIGHTS; l.title = "String of lights"; l.about = "From the SDK example. Hangs between two flag poles."; l.section = "example";
     l.shape = PLAN_LINE; l.w = .06f; l.options = &bulb; l.option_count = 1; l.join = Join; l.path = Path; l.facts = Facts; l.needs = LightNeeds; planner->Tell(&l);
+    if (planner->version >= 3) AddBars();
 }
 static void Tick(uintptr_t site) {
     static bool joined = false; if (!joined) { joined = true; Join(); }
+    if (static bool on = false; planner && planner->version >= 3 && ml->KeyPressed(MOD, "belt")) planner->ShowBar("example.belt", on = !on);
     double me[3]; if (!planner || !*planner->Map() || !ml->KeyPressed(MOD, "build") || !ml->PlayerPos(site, me)) return;
     // a real mod would now do the work in the world. Here we only say that it is done
     ml->Toast(planner->Built(POLE, me[0], me[2], 4) ? "The flag pole is up" : "No flag pole is planned here");

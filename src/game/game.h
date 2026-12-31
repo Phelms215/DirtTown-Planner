@@ -13,6 +13,10 @@ bool Init(const MLApi* api, const char* mod, void (*on_draw)(uintptr_t site));  
 bool SiteFiles(uintptr_t site, std::string* file, std::string* save, std::string* title);      // the open map's file, the player's save of it and its name. false on the main menu
 bool Look(uintptr_t site, float* yaw);                             // which way the player on foot looks. false when seated
 float Ground(uintptr_t site, double x, double z);                  // height in metres; not a number off the map
+struct Eye { double at[3]; float yaw, pitch, fov; };               // yaw 0 looks north, to -z, and more is to the east. pitch: up is more. fov: degrees from the top of the picture to its bottom
+bool CanFly();                                                     // false: the camera was not found on this version. The rest of Planner works
+bool Camera(uintptr_t site, Eye* out);                             // where the picture was made from
+void Fly(uintptr_t site, const Eye* eye);                          // pictures are made from here until it is told null. The player stays where they are
 struct Top { float height; int material; bool water; };
 bool Surface(uintptr_t site, double x, double z, Top* out);        // the same with what it is made of. false off the map
 bool Edges(uintptr_t site, double least[2], double most[2]);          // the map's own edges, x and z

@@ -8,6 +8,23 @@ static const MLApi* ml; static const char* mod; static const GameBuild* B;
 static void (*orig_frame)(uintptr_t); static void (*draw_cb)(uintptr_t);
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
+// ---- the camera. The game works it out for each picture, and the next thing it does is a call we listen to. There we put ours in its place,
+// for that picture only, so there is nothing to put back
+struct View { double at[4]; float yaw, pitch, fov; };
+static int (*orig_after)(uintptr_t); static uintptr_t fly_site; static Eye fly;
+static int After(uintptr_t site) {
+    __try { if (fly_site && site == fly_site) { View& v = At<View>(site + B->camera); v.at[0] = fly.at[0]; v.at[1] = fly.at[1]; v.at[2] = v.at[3] = fly.at[2]; v.yaw = fly.yaw; v.pitch = fly.pitch; v.fov = fly.fov; } }
+    __except (EXCEPTION_EXECUTE_HANDLER) { fly_site = 0; }
+    return orig_after(site);
+}
+bool CanFly() { return orig_after != nullptr; }
+void Fly(uintptr_t site, const Eye* eye) { if (eye) fly = *eye; fly_site = eye && orig_after ? site : 0; }
+bool Camera(uintptr_t site, Eye* out) {
+    if (!B) return false;
+    __try { const View& v = At<View>(site + B->camera); *out = { { v.at[0], v.at[1], v.at[2] }, v.yaw, v.pitch, v.fov }; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return std::isfinite(out->at[0] + out->at[1] + out->at[2] + out->yaw + out->pitch) && out->fov > 5 && out->fov < 170;
+}
+
 static void Frame(uintptr_t site) {
     orig_frame(site);
     __try { if (draw_cb) draw_cb(site); }
@@ -19,6 +36,7 @@ bool Init(const MLApi* api, const char* name, void (*on_draw)(uintptr_t)) {
     const struct { const char* what; const Routine& r; } all[] = { { "load model", B->load_model }, { "alloc", B->alloc }, { "release", B->release }, { "ground", B->ground }, { "ground cell", B->cell }, { "frame", B->frame_fn } };
     for (const auto& a : all) if (!Matches(ml->game, a.r)) { ml->Log(mod, "off: the game's %s routine is not what was expected", a.what); B = nullptr; return false; }
     if (!ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)) { ml->Log(mod, "off: the drawing call could not be hooked"); B = nullptr; return false; }
+    if (!Matches(ml->game, B->after_fn) || !ml->HookCall(mod, B->after_camera.site, B->after_camera.target, (void*)&After, (void**)&orig_after)) { orig_after = nullptr; ml->Log(mod, "building in 3D is off: the camera was not found. The board works"); }
     return true;
 }
 

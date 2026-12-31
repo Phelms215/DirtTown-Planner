@@ -1,4 +1,4 @@
-# The part of Planner's own list that needs no code. Roads and the gravel pad are in src/own, through the SDK.
+# The part of Planner's own list that needs no code. Roads, the gravel pad and the parts of a building are in src/own, through the SDK.
 # Everything else in the list comes from other mods, with a file like this one or from code: docs/sdk.md.
 # Sizes are metres: [wide, long, high]. Prices are rough, for the estimate only.
 
@@ -84,8 +84,31 @@ model = "models/site.marker.mesh"
 solid = "models/site.marker.solid.mesh"
 free = true
 
+# the hot bar one starts with while building in 3D
+[[bar]]
+id = "building"
+title = "Building"
+slots = ["building.foundation", "building.wall", "building.wall.inside", "building.door", "building.window", "building.door.garage", "building.floor", "building.roof.gable", "building.roof.hip"]
+[[bar]]
+id = "site"
+title = "Site"
+slots = ["site.gravel", "road.asphalt.6", "road.gravel.5", "site.fence", "site.gate", "site.streetlight", "site.marker"]
+
 # what things are called and about cost, in dollars
 [items]
+lumber_2x4 = ["Lumber 2x4, 8 ft", 4]
+lumber_2x6 = ["Lumber 2x6, 8 ft", 7]
+lumber_2x8 = ["Lumber 2x8, 16 ft", 19]
+lumber_2x10 = ["Lumber 2x10, 12 ft", 22]
+osb = ["OSB sheet, 4 x 8 ft", 16]
+drywall = ["Drywall sheet, 4 x 8 ft", 14]
+siding_m2 = ["Siding, m2", 24]
+insulation_m2 = ["Insulation, m2", 9]
+shingles = ["Shingles, bundle", 36]
+underlayment_m2 = ["Roof underlayment, m2", 2]
+door = ["Door with frame", 280]
+window = ["Window", 340]
+garage_door = ["Garage door", 1100]
 asphalt_m3 = ["Asphalt, m3", 220]
 gravel_m3 = ["Gravel, m3", 35]
 concrete_m3 = ["Concrete, m3", 160]

@@ -94,5 +94,6 @@ void Start(const PlannerApi* planner) {
         k.options = &width; k.option_count = 1; k.route = Route; k.settle = Settle; k.facts = RoadFacts; k.needs = RoadNeeds; api->Tell(&k);
     }
     PlanKind g = {}; g.type = "site.gravel"; g.title = "Gravel pad, 3 x 3 m"; g.about = "Hard ground for a building or a yard. Drag to make it bigger."; g.section = "site"; g.w = g.l = PAD; g.h = THICK; g.needs = PadNeeds; api->Tell(&g);
+    House(api);
 }
 }

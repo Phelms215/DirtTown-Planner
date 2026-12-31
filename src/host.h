@@ -3,6 +3,7 @@
 #include "../sdk/planner.h"
 #include "../third_party/modloader/modloader.h"
 #include "plan/edit.h"
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -13,8 +14,11 @@ extern const MLApi* ml;
 extern plan::Pieces pieces; extern plan::Catalog kinds; extern plan::History history;
 extern std::string map, title, drawing;                            // map: "" when none is open. drawing: new pieces go on this one
 extern std::set<std::string> hidden, hidden_drawings;              // layers and drawings that are switched off, on the map and in the world
-extern bool holograms, cage, controls_board, controls_world; extern uintptr_t site; extern double me[3];
+extern bool holograms, cage, controls_board, controls_world, controls_build; extern uintptr_t site; extern double me[3];
 extern plan::Ground ground;
+extern std::map<std::string, plan::Table> settings;                 // what the player set for each kind, for the next ones of it
+extern std::map<std::string, std::vector<std::string>> own_bars;   // the hot bars the player changed: the kinds on them
+extern double seen_from[3];                                        // where the picture is made from: the player, or the eye while building in 3D
 
 void Start(const std::string& folder);                             // the mod's own folder
 void Site(uintptr_t site);                                         // a map opened, or the main menu did
@@ -32,9 +36,11 @@ double Price(const std::string& item);
 void PriceFrom(double (*fn)(const char*));
 bool Tell(const PlanKind& k, std::string* why);
 bool Section(const PlanSection& s, std::string* why);
+bool Form(const PlanForm& f, std::string* why);
 double Option(const PlanPiece& p, const char* key);                // as the player has it on this piece, or on the one being drawn
 const std::vector<plan::Warning>& Warnings();                      // Planner's own and what each section's mod found. Worked out again after a change
 void Warn(uint32_t id, const char* text);
+bool Try(const std::string& who, const char* what, const std::function<void()>& f);      // runs what another mod gave us. false: it failed, and the log says so once
 void Fill(const plan::Piece& p, PlanPiece* out);
 
 struct Print { std::string name, file, from; };                    // from: the mod it came with, "" for the player's own

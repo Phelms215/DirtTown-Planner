@@ -1,6 +1,9 @@
 // The table sdk/planner.h describes, for other mods
+#include "bars.h"
 #include "board.h"
+#include "build3d.h"
 #include "host.h"
+#include "plan/raise.h"
 #include "world.h"
 #include <algorithm>
 #include <cmath>
@@ -15,7 +18,7 @@ static double ApiGround(double x, double z) { return ground(x, z); }
 static double ApiOption(const PlanPiece* p, const char* key) { return p ? Option(*p, key) : 0; }
 static int ApiKinds(PlanKind* out, int most) {
     const auto& all = kinds.All(); if (out) for (int i = 0; i < std::min(most, (int)all.size()); i++) {
-        const plan::Thing& t = all[(size_t)i]; PlanKind& k = out[i]; k = {}; k.type = t.type.c_str(); k.title = t.title.c_str(); k.about = t.about.c_str(); k.section = t.layer.c_str(); k.shape = (int)t.shape; k.flags = (t.free ? PLAN_FREE : 0) | (t.hidden ? PLAN_HIDDEN : 0);
+        const plan::Thing& t = all[(size_t)i]; PlanKind& k = out[i]; k = {}; k.type = t.type.c_str(); k.title = t.title.c_str(); k.about = t.about.c_str(); k.section = t.layer.c_str(); k.shape = (int)t.shape; k.flags = (t.free ? PLAN_FREE : 0) | (t.hidden ? PLAN_HIDDEN : 0) | (t.on_top ? PLAN_ON_TOP : t.spread ? PLAN_SPREAD : 0) | (t.upright ? PLAN_UPRIGHT : 0) | (t.opening ? PLAN_OPENING : 0) | (t.on_wall ? PLAN_ON_WALL : 0) | (t.on_ceiling ? PLAN_ON_CEILING : 0);
         k.w = (float)t.w; k.l = (float)t.l; k.h = (float)t.h; k.step = (float)t.step; k.link = t.link.c_str(); k.model = t.model.c_str(); k.solid = t.solid.c_str();
     }
     return (int)all.size();
@@ -64,6 +67,20 @@ static int ApiPaste(const char* text, double x, double y, double z, float yaw, c
 static int ApiOpen() { return board::IsOpen(); }
 static void ApiShow(int on) { board::Show(on != 0); }
 static int ApiHolograms() { return holograms; }
+static int ApiForm(const PlanForm* f) { std::string why; if (!f) return 0; if (Form(*f, &why)) { world::Again(); return 1; } ml->Log(MOD, "left out: %s", why.c_str()); return 0; }
+static int ApiSize(const PlanPiece* p, double* o) {
+    const plan::Thing* t = p && o ? kinds.Find(p->type) : nullptr; if (!t) return 0; plan::Piece q; q.type = p->type; for (const plan::Option& s : t->options) q.more.Set(s.key, Option(*p, s.key.c_str()));
+    const plan::Size s = plan::Extent(*t, q); o[0] = s.w; o[1] = s.l; o[2] = s.h; if (t->shape != plan::Shape::thing) if (const plan::Piece *a = pieces.Get(p->ends[0]), *b = pieces.Get(p->ends[1]); a && b) o[1] = std::hypot(b->at[0] - a->at[0], b->at[2] - a->at[2]); return 1;
+}
+static int ApiOpenings(uint32_t line, PlanPiece* out, int most) { const plan::Piece* p = pieces.Get(line); plan::Wall w; if (!p || !plan::Stands(*p, pieces, kinds, &w)) return 0; int n = 0; for (const plan::Hole& h : plan::Holes(w, pieces, kinds)) if (const plan::Piece* o = pieces.Get(h.id)) { if (out && n < most) Fill(*o, &out[n]); n++; } return n; }
+static int ApiBar(const PlanBar* b) { std::string why; if (!b) return 0; if (bars::Tell(*b, &why)) return 1; ml->Log(MOD, "left out: %s", why.c_str()); return 0; }
+static void ApiShowBar(const char* id, int on) { if (bars::Bar* b = id ? bars::Find(id) : nullptr) b->shown = on != 0; }
+static void ApiPick(const char* id, int slot) { if (bars::Bar* b = id ? bars::Find(id) : nullptr) bars::Take(*b, slot); }
+static int ApiInHand(const char* id) { const bars::Bar* b = id ? bars::Find(id) : nullptr; return !b || (!b->shown && !(build3d::IsOpen() && &bars::Up() == b)) ? -1 : b->hand; }
+static void ApiBuild(int on) { build3d::Show(on != 0); }
+static int ApiBuilding() { return build3d::IsOpen(); }
+static int ApiAim(PlanAim* out) { return build3d::Aim(out); }
 
-static const PlannerApi API = { PLANNER_API, ApiSection, ApiTell, ApiKinds, ApiMap, ApiPieces, ApiPiece, ApiAdd, ApiRemove, ApiState, ApiBuilt, ApiNote, ApiSetNote, ApiChanges, ApiGround, ApiOption, Warn, ApiNeeds, PriceFrom, ApiCopy, ApiPaste, ApiOpen, ApiShow, ApiHolograms, ApiMove };
+static const PlannerApi API = { PLANNER_API, ApiSection, ApiTell, ApiKinds, ApiMap, ApiPieces, ApiPiece, ApiAdd, ApiRemove, ApiState, ApiBuilt, ApiNote, ApiSetNote, ApiChanges, ApiGround, ApiOption, Warn, ApiNeeds, PriceFrom, ApiCopy, ApiPaste, ApiOpen, ApiShow, ApiHolograms, ApiMove,
+    ApiForm, ApiSize, ApiOpenings, ApiBar, ApiShowBar, ApiPick, ApiInHand, ApiBuild, ApiBuilding, ApiAim, build3d::Sketch };
 extern "C" __declspec(dllexport) const PlannerApi* PlannerGet(int version) { return ml && version >= 1 && version <= PLANNER_API ? &API : nullptr; }

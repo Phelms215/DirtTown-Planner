@@ -3,7 +3,7 @@
 Planner knows how to plan: the map, putting things down, lines and roads, holograms, materials, blueprints, undo, saving. It does not know what
 anything is *for*. Your mod adds its own sections and things to the list, and Planner asks your mod whenever something has to be worked out.
 
-Planner's own Roads section comes in through this same SDK (`src/own`), and can do nothing that yours cannot.
+Planner's own roads, walls and roofs come in through this same SDK (`src/own`), and can do nothing that yours cannot.
 
 * **A text file** in your mod's folder adds things to put down. No code.
 * **One C header**, `sdk/planner.h`, does that too, and lets your mod do the thinking while the player plans.
@@ -46,6 +46,21 @@ booster_pump = ["Booster pump", 5200]      # name, and about what one costs in d
 | `step` | dragging makes a row with one at least every so many metres. Without it they stand side by side |
 | `link` | a line that goes between them when the player drags a row |
 | `hidden = true` | not in the list. Only code adds it |
+| `color` | its own, such as `"#d8c090"`. Without it: its section's |
+| `options` | what the player can set: `["amps, Fuse, A, 5, 30, 5, 15"]` is key, title, unit, least, most, step, usual |
+| `spread = true` | drawn from corner to corner, like a foundation |
+| `upright = true` | a line that stands like a wall. `size` is its thickness, 0 and its height |
+| `on` | where it goes: `"wall"` hangs on one, `"opening"` goes in one and leaves a hole, `"ceiling"` hangs below one, `"top"` lies on the walls |
+
+An option called `width`, `length` or `height` is the size of the piece, and `sill` is how high an opening starts.
+
+A hot bar for building in 3D is a few lines as well:
+```toml
+[[bar]]
+id = "mymod.parts"
+title = "My parts"
+slots = ["mymod.outlet", "mymod.lamp", "building.wall"]      # at most nine, of any mod
+```
 
 A thing that is square, at most 20 cm high, not `free` and without a `step` is a **pad**: dragging makes a bigger one, all at one height, and other
 things stand on it. A line or road from a text file goes straight along the ground from click to click. For anything smarter, use code.
@@ -110,6 +125,33 @@ If one of your functions crashes, Planner carries on without its answer and the 
 Each `PlanOption` gets a minus and a plus, before the piece is placed and when it is selected. The value is kept on the piece as a note under its key.
 A road with an option called `width` is drawn that wide.
 
+### Building in 3D
+Everything you add can be placed in 3D as it is. These flags of a `PlanKind` say how it goes there, the same as in a text file: `PLAN_SPREAD`,
+`PLAN_UPRIGHT`, `PLAN_OPENING`, `PLAN_ON_WALL`, `PLAN_ON_CEILING`, `PLAN_ON_TOP`. All of this section came with version 3.
+
+`Form` says what a kind looks like when that is no box: a colour, and a function that gives its sides for what the player set. Roofs do it so.
+```cpp
+PlanForm f = {}; f.size = sizeof f; f.type = "mymod.dormer"; f.color = 0xB04030; f.faces = Faces;   planner->Form(&f);
+```
+`Size(&piece, s)` is how wide, long and high a piece is as the player set it, and `Openings(wall, out, most)` the doors and windows in a wall: take them
+off what the wall needs.
+
+### Hot bars
+```cpp
+const PlanSlot slots[] = { { nullptr, "mymod.outlet" }, { "Tape measure", nullptr, nullptr, 0xE0B020 } };
+PlanBar b = {}; b.size = sizeof b; b.id = "mymod.bar"; b.title = "Electric"; b.flags = PLAN_BAR_BUILD;
+b.slots = slots; b.slot_count = 2; b.aim = Aim; b.use = Use;   planner->Bar(&b);
+```
+A slot with a `type` is a kind, and Planner does the placing. A slot with only a `title` is **a tool of yours**: while it is in hand `aim` is asked for each
+picture, with the place the player points at. Draw there with `Sketch`, and write what the player should read. `use` is a click, `turn` is `R`. What `use`
+changes in the plan is one undo. The player can put other things on a bar; your tools stay where they are. Call `Bar` again to change it, for instance
+the few letters in a slot's corner.
+
+`PLAN_BAR_WORLD` is a bar out in the world, on foot, for tools of any kind: `ShowBar(id, 1)` shows it and `Pick(id, slot)` says which slot is in hand.
+Which keys do that is up to your mod. The game's own tools have 1 to 8.
+
+`Build(1)` starts building in 3D, `Building()` says whether the player does, and `Aim(&a)` where they point. `sdk/example` has a bar with a tape measure.
+
 ### Say that something is built
 This is what most mods want. When the player has set one for real:
 ```cpp
@@ -166,4 +208,4 @@ price from the text files counts.
 
 ## What stays the same
 `PlannerGet(1)` keeps giving you this table. Newer versions only add to its end, and `version` in it says how much is there: 2 since Planner 0.1.1, which
-brought `Move`.
+brought `Move`, and 3 since 0.2.0, with building in 3D and hot bars.

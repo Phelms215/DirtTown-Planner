@@ -52,6 +52,13 @@ static std::string File(const std::vector<V>& v, unsigned color) {
     for (uint32_t i = 0; i < n; i++) Out(o, i);
     return o;
 }
+bool ReadMesh(const std::string& f, std::vector<Triangle_>* out) {
+    auto U = [&](size_t at) { uint32_t v = 0; if (at + 4 <= f.size()) memcpy(&v, f.data() + at, 4); return v; }; if (f.size() < 24 || f.compare(0, 4, "DIGM") || U(4) != 2) return false;
+    const size_t parts = U(8), ranges = U(12), n = U(16), count = U(20); if (parts > 4096 || ranges > 4096 || n > 5000000 || count > 20000000) return false;
+    const size_t v = 24 + parts * 64 + ranges * 20, i = v + n * 28; if (i + count * 4 > f.size()) return false;
+    for (size_t k = 0; k + 2 < count; k += 3) { Triangle_ t; for (size_t c = 0; c < 3; c++) { const size_t at = U(i + (k + c) * 4); if (at >= n) return false; memcpy(t.p[c], f.data() + v + at * 28, 12); } out->push_back(t); }
+    return true;
+}
 std::vector<Bar> Frame(double w, double l, double h) {
     std::vector<Bar> b; const double r = std::clamp(std::max({ w, l, h }) * .004, .012, .05), x = w / 2 - r, z = l / 2 - r, hi = std::max(h, .06);
     for (double y : { r, hi }) for (int s : { -1, 1 }) { b.push_back({ { -x, y, s * z }, { x, y, s * z }, r }); b.push_back({ { s * x, y, -z }, { s * x, y, z }, r }); }

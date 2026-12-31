@@ -1,7 +1,7 @@
 # Planner for Dirt Town
 
 Plan a job before you dig it. Draw it on a map of the site, see it standing in the world as holograms, and get the list of what it
-takes to build. Planner brings roads, buildings and site things. Other mods add their own sections to the list, and do their own
+takes to build. Or fly over the site and design a building in 3D, wall by wall. Planner brings roads, buildings and site things. Other mods add their own sections to the list, and do their own
 calculating while you plan: see [the SDK](docs/sdk.md).
 
 ![The drawing board](docs/board.jpg)
@@ -10,7 +10,7 @@ calculating while you plan: see [the SDK](docs/sdk.md).
 
 ## Install
 1. Install the Dirt Town Mod Loader 4.0 or newer, by veilednet.
-2. Download `Planner-0.1.2.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
+2. Download `Planner-0.2.0.zip` from [Releases](https://github.com/Phelms215/DirtTown-Planner/releases). Put the zip in the game's `mods` folder as it is, or unpack it there.
 3. Start the game and open a map. Press **F6**.
 
 For single player: multiplayer has not been tried.
@@ -31,7 +31,26 @@ Pick something on the left, then click on the map.
 over the map selects all in it, and a double click takes a whole road or line. Ctrl + wheel raises or lowers it. `Ctrl + Z` takes back
 anything. A road that is moved, or comes out of a blueprint, is laid again to fit the ground there. 
 
-**Controls.** F1 shows or hides the list of controls: all of them beside the board, and a small card with the main keys out in the world. Each stays
+## Building in 3D
+**Ctrl + F6**, or "Build in 3D" over the map. You leave your body where it stands and fly over the site with a hot bar.
+
+| | |
+|---|---|
+| Fly | `W A S D`, `Space` up, `Shift` down, `Ctrl` faster, the mouse to look |
+| Hot bar | `1` to `9` or the wheel. `Tab` for the next bar. `E` shows everything there is: click it to put it on the bar |
+| Foundation | Drag from corner to corner. It is level, a bit above the highest ground under it |
+| Walls | Click from corner to corner, right click to stop. They snap to the edge of the foundation, to each other and to straight lines. Hold `Alt` to go freely |
+| Doors, windows | Point at a wall. The wall gets a hole of that size |
+| Floors, roofs | Point at a wall: one click covers the whole building. Or drag a part of it. `R` turns the ridge |
+| Sizes | `Ctrl` + wheel changes what is in brackets over the bar, such as the height. `T` goes to the next one. With an empty hand it changes what you look at |
+| Empty hand | `0`. Click something to move it, `X` removes it. A middle click takes the same thing in hand |
+| Storeys | `Page Down` takes off the roof, then the floor above, to work inside |
+| Materials | `M` |
+
+A building is part of the plan like all else: it is on the board too, and can be moved with its foundation, copied and saved as a blueprint.
+The materials are those of plain wood framing, with a tenth more for what is cut off. The holograms are a plan: nothing is built yet.
+
+**Controls.** F1 shows or hides the list of controls: all of them beside the board and while building in 3D, and a small card with the main keys out in the world. Each stays
 the way you leave it.
 
 **Holograms.** What is planned stands in the world in its colour and at its full size, solid and see-through or as a wire cage: the button over

@@ -16,6 +16,12 @@ static bool ReadUse(const std::string& s, Use* u) {
     if (in >> per) { if (per != "m" || in >> more) return false; u->per_metre = true; }
     return true;
 }
+static bool ReadOption(const std::string& s, Option* o) {
+    std::vector<std::string> v; std::string part; std::istringstream in(s + ","); while (std::getline(in, part, ',')) { const size_t a = part.find_first_not_of(' '), b = part.find_last_not_of(' '); v.push_back(a == std::string::npos ? "" : part.substr(a, b - a + 1)); }
+    if (v.size() != 7) return false;
+    double n[4]; for (int i = 0; i < 4; i++) { char* end = nullptr; n[i] = std::strtod(v[(size_t)i + 3].c_str(), &end); if (v[(size_t)i + 3].empty() || *end) return false; }
+    *o = { v[0], v[1], v[2], n[0], n[1], n[2], n[3] }; return true;
+}
 const Thing* Catalog::Find(const std::string& type) const { for (const Thing& t : things) if (t.type == type) return &t; return nullptr; }
 
 bool Catalog::Tell(Thing t, std::string* why) {
@@ -26,6 +32,11 @@ bool Catalog::Tell(Thing t, std::string* why) {
     for (double v : { t.w, t.l, t.h, t.step }) if (!std::isfinite(v) || v < 0 || v > 1000) return no("has a size that is below 0, over 1000 or not a number");
     if (t.shape == Shape::thing && (t.w <= 0 || t.l <= 0)) return no("needs a width and a length");
     if (t.shape != Shape::thing && t.w <= 0) return no("needs a width");
+    if (t.on_top) t.spread = true;
+    if (t.spread && t.shape != Shape::thing) return no("is drawn from corner to corner, so it has to be a thing");
+    if (t.upright && (t.shape != Shape::line || t.join || t.h < .1)) return no("stands upright, so it has to be a line without join, and with a height");
+    if (t.opening + t.on_wall + t.on_ceiling + t.spread > 1 || ((t.opening || t.on_wall || t.on_ceiling) && t.shape != Shape::thing)) return no("can only be one of these: an opening, on a wall, on a ceiling, or drawn from corner to corner");
+    if (t.spread) for (const char* key : { "length", "width" }) if (std::none_of(t.options.begin(), t.options.end(), [&](const Option& o) { return o.key == key; })) { const double v = *key == 'w' ? t.w : t.l; t.options.insert(t.options.begin(), { key, *key == 'w' ? "Width" : "Length", "m", std::min(.5, v), std::max(60., v), .25, v }); }
     for (const Option& o : t.options) if (!Id(o.key) || o.title.empty() || !std::isfinite(o.least + o.most + o.step + o.usual) || o.step <= 0 || o.least > o.usual || o.usual > o.most) return no("has an option that needs a key, a title, a step, and its usual value between the least and the most");
     for (Thing& o : things) if (o.type == t.type) { o = std::move(t); return true; }
     LayerOf(t.layer); things.push_back(std::move(t)); return true;
@@ -50,9 +61,17 @@ bool Catalog::Read(const std::string& text, const std::string& from, std::vector
         if (shape != "thing" && shape != "line" && shape != "road") { bad(k.type + ": shape is \"thing\", \"line\" or \"road\""); continue; }
         const std::vector<double> size = t->Numbers("size"); if (size.size() != 3) { bad(k.type + ": needs size = [wide, long, high]"); continue; }
         k.w = size[0]; k.l = size[1]; k.h = size[2]; k.free = t->Flag("free"); k.hidden = t->Flag("hidden");
-        k.step = t->Number("step");
+        k.step = t->Number("step"); const std::string color = t->Text("color"), on = t->Text("on"); if (!color.empty() && !Color(color, &k.color)) { bad(k.type + ": its color should read like \"#2864dc\""); continue; }
+        k.spread = t->Flag("spread"); k.upright = t->Flag("upright"); k.opening = on == "opening"; k.on_wall = on == "wall"; k.on_ceiling = on == "ceiling"; k.on_top = on == "top";
+        if (!on.empty() && !k.opening && !k.on_wall && !k.on_ceiling && !k.on_top) { bad(k.type + ": on is \"wall\", \"opening\", \"ceiling\" or \"top\""); continue; }
+        bool set = true; for (const std::string& s : t->Texts("options")) { Option o; if (ReadOption(s, &o)) k.options.push_back(o); else { bad(k.type + ": \"" + s + "\" in options should read \"key, Title, unit, least, most, step, usual\""); set = false; } } if (!set) continue;
         bool ok = true; for (const std::string& s : t->Texts("needs")) { Use u; if (ReadUse(s, &u)) k.uses.push_back(u); else { bad(k.type + ": \"" + s + "\" in needs should read \"item amount\" or \"item amount m\""); ok = false; } }
         if (ok && !Tell(k, &why)) bad(why);
+    }
+    for (const Table* t : d.All("bar")) {
+        Row_ r{ t->Text("id"), t->Text("title"), {} }; if (!Id(r.id) || r.title.empty() || t->Texts("slots").empty() || t->Texts("slots").size() > 9) { bad("a [[bar]] needs an id, a title and one to nine slots"); continue; }
+        for (const std::string& s : t->Texts("slots")) r.slots.push_back({ "", s, "", 0 });
+        std::erase_if(rows, [&](const Row_& o) { return o.id == r.id; }); rows.push_back(std::move(r));
     }
     if (const Table* t = d.One("items")) for (const auto& [id, v] : t->keys) {
         const Array* a = std::get_if<Array>(&v.v); const std::string* title = a && a->size() == 2 ? std::get_if<std::string>(&(*a)[0].v) : nullptr; const double* price = title ? std::get_if<double>(&(*a)[1].v) : nullptr;
@@ -67,12 +86,17 @@ const Layer& Catalog::LayerOf(const std::string& id) {
     std::string title = id; if (!title.empty()) title[0] = (char)toupper((unsigned char)title[0]);
     layers.push_back({ id, title, 0x5A5040, nullptr }); return layers.back();
 }
+unsigned Catalog::Paint(const Piece& p) { const Thing* t = Find(p.type); return t && t->color ? t->color : LayerOf(p.layer).color; }
 std::string Catalog::Title(const std::string& item) const { const auto i = items.find(item); return i == items.end() ? item : i->second.title; }
 double Catalog::Price(const std::string& item) const { const auto i = items.find(item); return i == items.end() ? -1 : i->second.price; }
 
 double Set(const Thing& t, const Piece& p, const std::string& key) {
     for (const Option& o : t.options) if (o.key == key) { const double v = p.more.Number(key, o.usual); return std::isfinite(v) ? std::clamp(v, o.least, o.most) : o.usual; }
     return 0;
+}
+Size Extent(const Thing& t, const Piece& p) {
+    Size s{ t.w, t.l, t.h }; for (const Option& o : t.options) if (double* v = o.key == "width" ? &s.w : o.key == "length" ? &s.l : o.key == "height" ? &s.h : nullptr) if (const double n = Set(t, p, o.key); n > 0) *v = n;
+    return s;
 }
 double Wide(const Thing& t, const Piece& p) { const double w = Set(t, p, "width"); return w > 0 ? w : t.w; }
 double Length(const Piece& p, const Pieces& all) {

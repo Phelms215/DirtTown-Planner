@@ -1,6 +1,7 @@
 // The things that can be planned, read from data files or told by a code mod. Knows nothing of the game, so test/ can try it alone.
 #pragma once
 #include "data.h"
+#include "mesh.h"
 #include "pieces.h"
 #include <functional>
 #include <map>
@@ -19,6 +20,9 @@ struct Thing {
     std::string type, title, about, layer, link, model, solid, from;      // layer: the section it is in. from: the file or mod it came with
     Shape shape = Shape::thing;
     bool free = false, hidden = false;
+    // for building in 3D. spread: drawn from corner to corner. on_top: that, lying on walls. upright: a line that stands like a wall. opening: goes in one of those
+    bool spread = false, on_top = false, upright = false, opening = false, on_wall = false, on_ceiling = false;
+    unsigned color = 0;                                            // its own, 0xRRGGBB. 0: its section's
     double w = 1, l = 1, h = 1;
     double step = 0;                                               // a row: how far apart they stand
     std::vector<Use> uses; std::vector<Option> options;
@@ -30,9 +34,12 @@ struct Thing {
     std::function<std::vector<Point>(const Piece&, int strand)> path;
     std::function<std::vector<Fact>(const Piece&)> facts;
     std::function<std::vector<Need>(const Piece&)> asks;           // a code mod's own answer, in place of `uses`
+    std::function<std::vector<Face>(const Piece&)> faces;          // what it looks like, in its own space. Empty: a box of its size, or its model
 };
 struct Layer { std::string id, title; unsigned color; std::function<void()> check; };      // a section of the list. color: 0xRRGGBB
 struct Item { std::string title; double price; };
+struct Slot { std::string title, type, count; unsigned color = 0; };      // one place on a hot bar
+struct Row_ { std::string id, title; std::vector<Slot> slots; };   // a hot bar from a data file
 
 class Catalog {
 public:
@@ -44,13 +51,17 @@ public:
     const std::vector<Thing>& All() const { return things; }
     const std::vector<Layer>& Layers() const { return layers; }
     const Layer& LayerOf(const std::string& id);                   // one nobody described gets a plain look
+    const std::vector<Row_>& Rows() const { return rows; }
+    unsigned Paint(const Piece& p);                                // as it is drawn: its kind's, or its section's
     std::string Title(const std::string& item) const;
     double Price(const std::string& item) const;                   // below 0: nobody knows
     std::vector<Need> Needs(const Piece& p, const Pieces& all) const;
 private:
-    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items;
+    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items; std::vector<Row_> rows;
 };
 double Set(const Thing& t, const Piece& p, const std::string& key);      // an option as the player has it on this one, or its usual value
+struct Size { double w, l, h; };
+Size Extent(const Thing& t, const Piece& p);                       // how big this one is: options called "width", "length" and "height" say so, or its kind does
 double Wide(const Thing& t, const Piece& p);                       // a road may be set wider or narrower: its option "width"
 double Length(const Piece& p, const Pieces& all);                  // metres between the two pieces a line joins
 }
