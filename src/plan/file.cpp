@@ -69,10 +69,25 @@ bool LoadSafely(const std::string& path, std::string* text, std::string* from) {
     for (const char* tail : { "", ".1", ".2", ".3" }) if (Whole(path + tail, text)) { if (from) *from = path + tail; return true; }
     return false;
 }
-bool IsFresh(const std::string& own, const std::string& fresh, const std::string& save) {
-    std::error_code none, e;
-    const auto saved = fs::last_write_time(P(save), e), made = e ? saved : fs::last_write_time(P(fresh), e), kept = fs::last_write_time(P(own), none);
-    return !e && made <= saved && (none || kept <= made);
+static const char* const TAILS[] = { "", ".1", ".2", ".3" };
+static void Move(const std::string& from, const std::string& to) {      // with its copies
+    std::error_code e; if (!fs::exists(P(from), e)) return;
+    for (const char* t : TAILS) { fs::remove(P(to + t), e); fs::rename(P(from + t), P(to + t), e); }
+}
+void Remove(const std::string& path) { std::error_code e; for (const char* t : TAILS) fs::remove(P(path + t), e); }
+void Aside(const std::string& path) { Move(path, path + ".broken"); }
+bool Keep(const std::string& own, const std::string& left, const std::string& text, std::string* why) {
+    const std::string spare = own + ".spare"; std::string no;
+    if (SaveSafely(own, text, why)) { Remove(spare); if (!left.empty()) Remove(left); return true; }
+    if (left.empty()) SaveSafely(spare, text, &no); else if (SaveSafely(spare, text, &no)) Remove(left); else Move(left, spare);
+    return false;
+}
+std::string Latest(const std::string& own, const std::string& fresh, const std::string& save) {
+    const auto time = [](const std::string& f, fs::file_time_type* t) { std::error_code e; *t = fs::last_write_time(P(f), e); return !e; };
+    fs::file_time_type best{}, t{}, saved{}; std::string is = own; bool any = time(own, &best);
+    if (const std::string s = own + ".spare"; time(s, &t) && (!any || t >= best)) { best = t; is = s; any = true; }
+    if (time(save, &saved) && time(fresh, &t) && t <= saved && (!any || (is == own ? t >= best : t > best))) is = fresh;
+    return is;
 }
 std::vector<std::string> ModFolders(const std::string& us, const std::string& theirs) {
     const auto text = [](const fs::path& p) { const auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); };

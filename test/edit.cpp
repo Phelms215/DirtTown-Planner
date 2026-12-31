@@ -61,13 +61,24 @@ int main() {
     {   // which file goes with a save: its own, unless a new game was first saved while the game closed
         namespace fs = std::filesystem; const std::string own = "build-test/own.toml", fresh = "build-test/new.toml", save = "build-test/game.save";
         const auto at = [t = fs::file_time_type::clock::now()](const std::string& f, int minutes) { if (FILE* x = fopen(f.c_str(), "wb")) fclose(x); fs::last_write_time(f, t + std::chrono::minutes(minutes)); };
-        const auto none = [&] { for (const std::string& f : { own, fresh, save }) fs::remove(f); };
-        none(); at(save, 5); CHECK(!IsFresh(own, fresh, save)); at(own, 1); CHECK(!IsFresh(own, fresh, save));
-        at(fresh, 4); CHECK(IsFresh(own, fresh, save));            // own is what a deleted save of that name left
-        fs::remove(own); CHECK(IsFresh(own, fresh, save));
-        at(own, 4); at(fresh, 2); CHECK(!IsFresh(own, fresh, save));      // a new game that was never saved, before this one was played on
-        at(fresh, 9); CHECK(!IsFresh(own, fresh, save));           // or after it
-        fs::remove(save); CHECK(!IsFresh(own, fresh, save)); none();
+        const std::string spare = own + ".spare"; const auto none = [&] { for (const std::string& f : { own, fresh, spare, save }) Remove(f); };
+        none(); at(save, 5); CHECK(Latest(own, fresh, save) == own); at(own, 1); CHECK(Latest(own, fresh, save) == own);
+        at(fresh, 4); CHECK(Latest(own, fresh, save) == fresh);    // own is what a deleted save of that name left
+        fs::remove(own); CHECK(Latest(own, fresh, save) == fresh);
+        at(own, 4); at(fresh, 2); CHECK(Latest(own, fresh, save) == own);      // a new game that was never saved, before this one was played on
+        at(fresh, 9); CHECK(Latest(own, fresh, save) == own);      // or after it
+        at(spare, 6); CHECK(Latest(own, fresh, save) == spare); at(own, 7); CHECK(Latest(own, fresh, save) == own);      // own could not be written, and then it could
+        at(fresh, 4); at(own, 1); CHECK(Latest(own, fresh, save) == spare); at(spare, 3); CHECK(Latest(own, fresh, save) == fresh);
+        fs::remove(fresh); fs::remove(own); CHECK(Latest(own, fresh, save) == spare); fs::remove(save); CHECK(Latest(own, fresh, save) == spare); none();
+    }
+    {   // the disk refuses a plan: nothing is lost, and it goes over once the disk takes it
+        namespace fs = std::filesystem; const std::string own = "build-test/own.toml", fresh = "build-test/new.toml", spare = own + ".spare", wall = own + ".new"; std::string got, from; for (const std::string& f : { own, fresh, spare }) Remove(f);
+        CHECK(SaveSafely(fresh, "one", &why) && SaveSafely(fresh, "two", &why)); fs::create_directories(wall);
+        CHECK(!Keep(own, fresh, "three", &why) && !why.empty() && !fs::exists(own) && LoadSafely(spare, &got, &from) && got == "three" && !fs::exists(fresh));
+        Remove(spare); fs::create_directories(spare + ".new"); CHECK(SaveSafely(fresh, "one", &why) && SaveSafely(fresh, "two", &why) && !Keep(own, fresh, "three", &why));
+        CHECK(LoadSafely(spare, &got, &from) && got == "two" && fs::exists(spare + ".1") && !fs::exists(fresh) && !fs::exists(fresh + ".1"));      // not even a spare one: the new game's file takes that name
+        fs::remove(wall); fs::remove(spare + ".new"); CHECK(Keep(own, fresh, "three", &why) && LoadSafely(own, &got, &from) && got == "three" && !fs::exists(spare) && !fs::exists(spare + ".1"));
+        CHECK(SaveSafely(own, "four", &why)); Aside(own); CHECK(!fs::exists(own) && LoadSafely(own + ".broken", &got, &from) && got == "four" && fs::exists(own + ".broken.1")); Remove(own + ".broken");
     }
     {   // files: a broken one falls back to the one before it
         const std::string f = "build-test/plan.toml"; for (const char* t : { "", ".1", ".2", ".3" }) std::filesystem::remove(f + t); std::string got, from; CHECK(SaveSafely(f, "one", &why) && SaveSafely(f, "two", &why) && LoadSafely(f, &got, &from) && got == "two"); if (FILE* x = fopen(f.c_str(), "wb")) { fputs("half a fi", x); fclose(x); } CHECK(LoadSafely(f, &got, &from) && got == "one" && from == f + ".1");

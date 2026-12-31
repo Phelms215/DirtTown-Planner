@@ -1,6 +1,6 @@
 // When the mod cannot run, the player is told so on the screen. The log says why, but few look there
 #pragma once
-#include "modloader.h"
+#include "../third_party/modloader/modloader.h"
 #include <cstdio>
 #include <cstdlib>
 #include <windows.h>
