@@ -11,7 +11,13 @@
 
 namespace mod {
 using namespace plan;
-inline Pieces all; inline Catalog kinds; inline Ground ground = [](double, double) { return 0.; }; inline std::vector<Warning> warned; inline const Piece* asking = nullptr;
+
+#ifdef OVER_HOST
+inline Pieces& all = host::pieces; inline Catalog& kinds = host::kinds;      // see table.h
+#else
+inline Pieces all; inline Catalog kinds;
+#endif
+inline Ground ground = [](double, double) { return 0.; }; inline std::vector<Warning> warned; inline const Piece* asking = nullptr;
 inline PlanPiece Out(const Piece& p) { PlanPiece o{}; o.id = p.id; snprintf(o.type, sizeof o.type, "%s", p.type.c_str()); snprintf(o.section, sizeof o.section, "%s", p.layer.c_str()); o.state = (int)p.state; std::copy(p.at, p.at + 3, o.at); o.yaw = p.yaw; if (p.ends.size() == 2) { o.ends[0] = p.ends[0]; o.ends[1] = p.ends[1]; } return o; }
 inline int Section(const PlanSection* s) { return kinds.Tell(Layer{ s->id, s->title, s->color, s->check ? std::function<void()>(s->check) : nullptr }, nullptr); }
 inline int Tell(const PlanKind* k) {
@@ -35,13 +41,21 @@ inline int Form(const PlanForm* f) {
     Thing o = *t; o.color = f->color; if (f->faces) o.faces = [fn = f->faces](const Piece& p) { asking = &p; static PlanFace v[256]; const PlanPiece q = Out(p); const int n = fn(&q, v, 256); asking = nullptr; std::vector<Face> r; for (int i = 0; i < n; i++) { Face a; for (int k = 0; k < 4; k++) { a.p[k][0] = v[i].p[k].x; a.p[k][1] = v[i].p[k].y; a.p[k][2] = v[i].p[k].z; } r.push_back(a); } return r; };
     return kinds.Tell(o, nullptr);
 }
-inline int Size(const PlanPiece* p, double* o) { const Thing* t = kinds.Find(p->type); if (!t) return 0; const Piece* q = asking && asking->id == p->id ? asking : all.Get(p->id); const plan::Size s = Extent(*t, q ? *q : Piece{}); o[0] = s.w; o[1] = s.l; o[2] = s.h; if (q && t->shape != Shape::thing) o[1] = Length(*q, all); return 1; }
+inline int Climb_(const PlanClimb* c) {
+    const Thing* t = kinds.Find(c->type); if (!t || !c->flights) return 0; Thing o = *t; o.climb = [up = c->flights, flat = c->landings](const Piece& p) {
+        const Piece* was = asking; asking = &p; PlanFlight f[16]; PlanLanding l[16]; const PlanPiece q = Out(p); const int n = up(&q, f, 16), m = flat ? flat(&q, l, 16) : 0; asking = was; Climb r;
+        for (int i = 0; i < n; i++) r.flights.push_back({ { f[i].at[0], f[i].at[1], f[i].at[2] }, f[i].yaw, f[i].wide, f[i].run, f[i].rise, f[i].steps }); for (int i = 0; i < m; i++) r.landings.push_back({ { l[i].at[0], l[i].at[1], l[i].at[2] }, l[i].yaw, l[i].wide, l[i].lng }); return r; };
+    return kinds.Tell(o, nullptr);
+}
+inline int Gaps_(uint32_t id, PlanGap* out, int most) { const Piece* p = all.Get(id); if (!p) return 0; const std::vector<Gap> v = Gaps(*p, all, kinds); for (int i = 0; out && i < std::min(most, (int)v.size()); i++) out[i] = { { v[(size_t)i].x, v[(size_t)i].z }, v[(size_t)i].w, v[(size_t)i].l, v[(size_t)i].cause }; return (int)v.size(); }
+inline int Line_(uint32_t id, double* a, double* b) { const Piece* p = all.Get(id); Wall w; V3 u, v; if (!p || !Stands(*p, all, kinds, &w) || !Reaching(w, all, kinds, &u, &v)) return 0; a[0] = u.x; a[1] = u.y; a[2] = u.z; b[0] = v.x; b[1] = v.y; b[2] = v.z; return 1; }
+inline int Size(const PlanPiece* p, double* o) { const Thing* t = kinds.Find(p->type); if (!t) return 0; const Piece* q = asking && asking->id == p->id ? asking : all.Get(p->id); const plan::Size s = Extent(*t, q ? *q : Piece{}); o[0] = s.w; o[1] = s.l; o[2] = s.h; if (q && t->shape != Shape::thing) o[1] = Long(*t, *q, all); return 1; }
 inline int Openings(uint32_t id, PlanPiece* out, int most) { const Piece* p = all.Get(id); Wall w; if (!p || !Stands(*p, all, kinds, &w)) return 0; int n = 0; for (const Hole& h : Holes(w, all, kinds)) { if (out && n < most) out[n] = Out(*all.Get(h.id)); n++; } return n; }
 inline void Warn(uint32_t id, const char* text) { const Piece* p = all.Get(id); if (p) warned.push_back({ text, p->at[0], p->at[2] }); }
 inline int Faces_(uint32_t id, PlanFace* out, int most) { const Piece* p = all.Get(id); if (!p) return 0; const Solid s = Shape3(*p, all, kinds); for (int i = 0; out && i < std::min(most, (int)s.faces.size()); i++) for (int k = 0; k < 4; k++) { const auto& q = s.faces[(size_t)i].p[k]; out[i].p[k] = { q[0], q[1], q[2] }; } return (int)s.faces.size(); }
 inline int Under_(const char* type, const char* paths) { std::vector<std::string> v; std::string s; for (const char* c = paths;; c++) if (*c == ',' || !*c) { if (!s.empty()) v.push_back(s); s.clear(); if (!*c) break; } else if (*c != ' ') s += *c; return kinds.Under(type, v, nullptr); }
 inline PlannerApi api{};
-inline bool Start() { api.version = PLANNER_API; api.Section = Section; api.Tell = Tell; api.Kinds = Kinds; api.Pieces = List; api.Piece = One; api.Ground = High; api.Option = Option; api.Warn = Warn; api.Form = Form; api.Size = Size; api.Openings = Openings; api.Faces = Faces_; api.Tab = [](const char* p, const char* t, int o) { return (int)kinds.Tell(Tab{ p, t, (double)o }, nullptr); }; api.Under = Under_; std::string t; const bool ok = ReadFile("mod/planner.planner.toml", &t) && kinds.Read(t, "planner", nullptr); own::Start(&api); return ok; }
+inline bool Start(const PlannerApi* table = &api) { api.version = PLANNER_API; api.Section = Section; api.Tell = Tell; api.Kinds = Kinds; api.Pieces = List; api.Piece = One; api.Ground = High; api.Option = Option; api.Warn = Warn; api.Form = Form; api.Size = Size; api.Openings = Openings; api.Faces = Faces_; api.Tab = [](const char* p, const char* t, int o) { return (int)kinds.Tell(Tab{ p, t, (double)o }, nullptr); }; api.Under = Under_; api.Climb = Climb_; api.Gaps = Gaps_; api.Line = Line_; std::string t; const bool ok = ReadFile("mod/planner.planner.toml", &t) && kinds.Read(t, "planner", nullptr); own::Start(table); return ok; }
 inline Pen Hand(Table set = {}) { return { all, kinds, ground, "", set }; }
 inline Piece Draft(const char* type, Table set = {}) { Piece p; p.type = type; p.layer = kinds.Find(type)->layer; p.more = set; return p; }
 inline Course Along(const char* type, std::vector<Dot> way, Table set = {}) { return Way(*kinds.Find(type), Draft(type, set), way, all, kinds, ground, 1); }

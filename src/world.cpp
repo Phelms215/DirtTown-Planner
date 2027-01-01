@@ -8,6 +8,8 @@
 #include <cmath>
 #include <filesystem>
 #include <map>
+#include <set>
+#include <unordered_map>
 
 namespace world {
 using plan::Piece; using plan::Shape; using plan::Thing;
@@ -18,7 +20,8 @@ static std::vector<One> list, hand; static bool building = false; static plan::S
 static std::vector<One>* into = &list; static std::map<std::string, int> models; static bool stale = true;
 static unsigned made_of = 0, pictures = 0, made_at = 0; static double made_me[3];
 
-void Site() { models.clear(); list.clear(); hand.clear(); lines.clear(); marked = 0; stale = true; }
+static void Tidy();
+void Site() { Tidy(); models.clear(); list.clear(); hand.clear(); lines.clear(); marked = 0; stale = true; }
 void Again() { stale = true; }
 
 static int Model(const std::string& path) { const auto m = models.find(path); return m != models.end() ? m->second : models[path] = game::LoadModel(host::site, path.c_str()); }
@@ -72,6 +75,41 @@ static void Draw3(const plan::Solid& s, unsigned face, unsigned edge, bool cage,
     } }
     const int bar = Made("bar", STICK, edge); for (const plan::Edge& e : s.edges) Bar(bar, { e.a.x, e.a.y, e.a.z }, { e.b.x, e.b.y, e.b.z }, thick * std::clamp(Away((e.a.x + e.b.x) / 2, (e.a.z + e.b.z) / 2) / 25, 1., 6.));
 }
+// ---- a shape as one model. Each side and each edge on its own is a thing for the game to draw, and a house full of outlets has thousands of them. So a shape that is there more than once, or has many
+// sides, becomes a model of its own, by its contents: the same outlet anywhere is the same model. That is only done once the plan has been left alone for a moment, or turning a wheel would make one for each step
+struct Wish { uint32_t id; std::string name; unsigned face, edge; bool sides; int far_; };
+static std::vector<Wish> wishes; static std::map<std::string, int> shapes; static std::unordered_map<uint32_t, uint64_t> names; static unsigned named = 0, named_kinds = 0, quiet = 0;      // names: of each piece's shape. quiet: pictures since the plan changed
+static constexpr size_t MOST = 240, KEEP = 600; static constexpr unsigned CALM = 90;      // models at most on one map, files kept from one time to the next, and pictures to wait
+static void Tidy() {                                               // called when a map opens, before the game has any of them loaded
+    wishes.clear(); shapes.clear(); names.clear(); quiet = 0; if (host::Home().empty()) return; std::error_code e; const std::string at = host::Home() + "/models"; std::vector<std::filesystem::path> v;
+    for (const auto& f : std::filesystem::directory_iterator(std::filesystem::path(std::u8string(at.begin(), at.end())), e)) if (f.path().filename().string().rfind("shape_", 0) == 0) v.push_back(f.path());
+    if (v.size() > KEEP) for (const auto& f : v) std::filesystem::remove(f, e);
+}
+struct Place { plan::V3 at; double yaw; };                         // where a piece's own space is. Of a wall: at its first end, along it
+static Place Own(const Piece& p, const plan::Form& f) { return f.stands ? Place{ f.wall.a, std::atan2(f.wall.way.x, f.wall.way.z) } : Place{ { p.at[0], p.at[1], p.at[2] }, p.yaw }; }
+static plan::V3 Into(const Place& o, double x, double y, double z) { const double dx = x - o.at.x, dz = z - o.at.z, s = std::sin(o.yaw), c = std::cos(o.yaw); return { dx * c - dz * s, y - o.at.y, dx * s + dz * c }; }
+static uint64_t Name(const Piece& p, const plan::Form& f) {
+    if (named != host::pieces.Changes() || named_kinds != host::kinds.Changes()) { names.clear(); named = host::pieces.Changes(); named_kinds = host::kinds.Changes(); } if (const auto i = names.find(p.id); i != names.end()) return i->second;
+    uint64_t h = 14695981039346656037ull; const Place o = Own(p, f); auto Add = [&](double x, double y, double z) { const plan::V3 q = Into(o, x, y, z); for (double v : { q.x, q.y, q.z }) h = (h ^ (uint64_t)std::llround(v * 1e4)) * 1099511628211ull; h ^= h >> 29; };
+    for (const plan::Face& a : f.solid.faces) for (const auto& q : a.p) Add(q[0], q[1], q[2]); h = (h ^ (f.solid.faces.size() + 1)) * 1099511628211ull; for (const plan::Edge& e : f.solid.edges) { Add(e.a.x, e.a.y, e.a.z); Add(e.b.x, e.b.y, e.b.z); } return names[p.id] = h;
+}
+static std::string Called(const Wish& w, bool sides) { char c[24]; snprintf(c, sizeof c, sides ? "_s_%06x" : "_e%d_%06x", sides ? w.face : (unsigned)w.far_, w.edge); return w.name + c; }
+static int Shaped(const std::string& name) { const auto i = shapes.find(name); return i == shapes.end() ? -2 : i->second; }      // -2: not made yet
+static void Grant(const Wish& w) {                                 // makes the models that were wished for
+    const Piece* p = host::pieces.Get(w.id); if (!p) return; const plan::Form& f = plan::Kept(*p, host::pieces, host::kinds); const Place o = Own(*p, f);
+    if (w.sides && Shaped(Called(w, true)) == -2) { std::vector<plan::Face> v; for (plan::Face a : f.solid.faces) { for (auto& q : a.p) { const plan::V3 l = Into(o, q[0], q[1], q[2]); q[0] = l.x; q[1] = l.y; q[2] = l.z; } v.push_back(a); } shapes[Called(w, true)] = Made(w.name + "_s", v, w.face); }
+    if (Shaped(Called(w, false)) == -2) { std::vector<plan::Bar> v; for (const plan::Edge& e : f.solid.edges) { const plan::V3 a = Into(o, e.a.x, e.a.y, e.a.z), b = Into(o, e.b.x, e.b.y, e.b.z); v.push_back({ { a.x, a.y, a.z }, { b.x, b.y, b.z }, .01 * w.far_ }); } shapes[Called(w, false)] = Made(w.name + "_e" + std::to_string(w.far_), v, w.edge); }
+}
+static void Shape_(const Piece& p, unsigned face, unsigned edge, bool cage, const std::unordered_map<uint64_t, int>& many) {
+    const plan::Form& f = plan::Kept(p, host::pieces, host::kinds); const size_t draws = f.solid.edges.size() + (cage ? 0 : f.solid.faces.size()); const uint64_t name = Name(p, f); const auto m = many.find(name);
+    if (draws >= 24 || (draws > 3 && m != many.end() && m->second > 1)) {
+        const Place o = Own(p, f); const double off = Away(o.at.x, o.at.z) / 25; char n[32]; snprintf(n, sizeof n, "shape_%016llx", (unsigned long long)name); const Wish w{ p.id, n, face, edge, !cage, off <= 1.5 ? 1 : off <= 3 ? 2 : 4 };      // its edges are thicker far off
+        const int sides = cage ? -1 : Shaped(Called(w, true)), edges = Shaped(Called(w, false));
+        if (sides >= -1 && edges >= 0 && (cage || sides >= 0)) { const Pose at = Upright(o.yaw, o.at.x, o.at.y, o.at.z); if (!cage) list.push_back({ sides, at, true }); list.push_back({ edges, at, false }); return; }
+        if (edges != -1 && (cage || sides != -1) && shapes.size() + 1 < MOST) wishes.push_back(w);
+    }
+    Draw3(f.solid, face, edge, cage, .01);
+}
 static bool Sized(const Thing& t) { return t.spread || t.upright || t.opening || t.on_wall || t.on_ceiling || t.faces || (t.shape == Shape::thing && std::any_of(t.options.begin(), t.options.end(), [](const plan::Option& o) { return o.key == "width" || o.key == "length" || o.key == "height"; })); }
 static void Road(double wide, const Piece& a, const Piece& b, int bar, int panel) {
     const double dx = b.at[0] - a.at[0], dz = b.at[2] - a.at[2], m = std::max(.1, std::hypot(dx, dz)), nx = dz / m * wide / 2, nz = -dx / m * wide / 2;
@@ -86,14 +124,14 @@ static void Road(double wide, const Piece& a, const Piece& b, int bar, int panel
 }
 static void Bends();
 static void Make() {
-    list.clear(); into = &list; stale = false; made_of = host::pieces.Changes(); made_at = pictures; std::copy(host::seen_from, host::seen_from + 3, made_me);
+    list.clear(); wishes.clear(); std::vector<const Piece*> sized; std::unordered_map<uint64_t, int> many; into = &list; stale = false; made_of = host::pieces.Changes(); made_at = pictures; std::copy(host::seen_from, host::seen_from + 3, made_me);
     for (const auto& [id, p] : host::pieces.All()) {
         if (p.state != plan::State::planned || !host::Shown(p) || host::taken.count(id) || (building && only && !only(p))) continue;
         const Thing* t = host::KindOf(p); if (!t) continue;
         const unsigned plain = host::kinds.Paint(p), c = plan::Bright(plain);
         if (t->model.empty() && Sized(*t)) {
-            const Piece *a = p.ends.size() == 2 ? host::pieces.Get(p.ends[0]) : &p, *b = p.ends.size() == 2 ? host::pieces.Get(p.ends[1]) : &p; if (!a || !b || Closest(*a, *b) > (t->on_wall || t->on_ceiling ? NEAR_ : FAR_)) continue;
-            Draw3(plan::Shape3(p, host::pieces, host::kinds), building ? plain : c, building ? 0x303030 : c, host::cage && !building, .01); continue;
+            const Piece *a = p.ends.size() == 2 ? host::pieces.Get(p.ends[0]) : &p, *b = p.ends.size() == 2 ? host::pieces.Get(p.ends[1]) : &p; if (!a || !b || Closest(*a, *b) > (t->on_wall || t->on_ceiling ? std::clamp(std::max({ t->w, t->l, t->h }) * 150, 40., NEAR_) : FAR_)) continue;      // an outlet is nothing but a dot from 40 m
+            sized.push_back(&p); many[Name(p, plan::Kept(p, host::pieces, host::kinds))]++; continue;
         }
         if (p.ends.size() == 2) {
             const Piece *a = host::pieces.Get(p.ends[0]), *b = host::pieces.Get(p.ends[1]); if (!a || !b) continue;
@@ -117,7 +155,13 @@ static void Make() {
             if (!host::cage) { int solid = t->solid.empty() ? -1 : Model(t->solid); if (solid < 0 && t->model.empty()) solid = Made("solid_" + std::string(name + 4), plan::Box(t->w, t->l, t->h), c); if (solid >= 0) list.push_back({ solid, at, true }); }
         }
     }
+    for (const Piece* p : sized) { const unsigned plain = host::kinds.Paint(*p), c = plan::Bright(plain); Shape_(*p, building ? plain : c, building ? 0x303030 : c, host::cage && !building, many); }
     Bends();
+    for (const auto& [id, s] : host::sheets) if (!host::hidden_sheets.count(id)) for (const plan::Marked& m : s.marks) {
+        plan::Look3 l = plan::Seen3(m, host::ground); const double far_ = m.kind == plan::Mark::spot ? 1200 : FAR_;
+        std::erase_if(l.solid.faces, [&](const plan::Face& f) { return Away(f.p[0][0], f.p[0][2]) > far_; }); std::erase_if(l.solid.edges, [&](const plan::Edge& e) { return Away(e.a.x, e.a.z) > far_; });
+        Draw3(l.solid, l.bad ? 0xE04030 : 0x2F8FFF, l.bad ? 0xFF5040 : 0x8FD0FF, host::cage && !building, .025);
+    }
 }
 // On the outside of a bend two stretches of road leave a gap: it is filled, or a roundabout would look like a gear wheel
 static void Bends() {
@@ -137,7 +181,7 @@ static void Whole(const plan::Pieces& all, const Piece& p, unsigned face, unsign
         else Bar(bar, { a->at[0], a->at[1] + .05, a->at[2] }, { b->at[0], b->at[1] + .05, b->at[2] }, std::max(thick * 2, t->w / 2)); return;
     }
     if (t->model.empty()) {
-        plan::Solid s = plan::Shape3(p, all, host::kinds);
+        plan::Solid s = &all == &host::pieces ? plan::Kept(p, all, host::kinds).solid : plan::Shape3(p, all, host::kinds);
         if (t->opening && !cage) {                                 // it is in a wall that has no hole for it yet: thicker, to be seen on both sides
             const double x = std::sin(p.yaw), z = std::cos(p.yaw), k = .26 / std::max(.02, plan::Extent(*t, p).l) - 1; auto Out = [&](double& px, double& pz) { const double d = (px - p.at[0]) * x + (pz - p.at[2]) * z; px += x * d * k; pz += z * d * k; };
             for (plan::Face& f : s.faces) for (auto& q : f.p) Out(q[0], q[2]); for (plan::Edge& e : s.edges) { Out(e.a.x, e.a.z); Out(e.b.x, e.b.z); }
@@ -160,10 +204,12 @@ static void Hand() {
     into = &list;
 }
 void Draw(uintptr_t site) {
-    pictures++; if ((!host::holograms && !building) || host::map.empty() || site != host::site) return;
+    pictures++; static unsigned was = 0; if (was != host::pieces.Changes()) { was = host::pieces.Changes(); quiet = 0; } else quiet++;
+    if ((!host::holograms && !building) || host::map.empty() || site != host::site) return;
     if (stale || made_of != host::pieces.Changes() || pictures - made_at > 240 || std::hypot(host::seen_from[0] - made_me[0], host::seen_from[2] - made_me[2]) > (building ? 20 : 8)) Make();      // now and then too, for the ground gets dug
+    if (quiet > CALM && !wishes.empty()) { for (int i = 0; i < 2 && !wishes.empty() && shapes.size() + 1 < MOST; i++) { Grant(wishes.back()); wishes.pop_back(); } if (shapes.size() + 1 >= MOST) wishes.clear(); if (wishes.empty()) stale = true; }      // a few for each picture, so none of them takes long
     if (building && told) Hand();
     const float glow = building ? .85f : 1.5f, through = building ? .3f : .68f; for (const One& o : list) if (o.face) game::Draw(site, o.model, o.at, glow, through); else game::Draw(site, o.model, o.at, building ? .5f : 3.6f);
-    if (building) for (const One& o : hand) if (o.face) game::Draw(site, o.model, o.at, .85f, .5f); else game::Draw(site, o.model, o.at, 4);
+    if (building) for (const One& o : hand) { if (o.face) game::Draw(site, o.model, o.at, .85f, .5f); else game::Draw(site, o.model, o.at, 4); }
 }
 }

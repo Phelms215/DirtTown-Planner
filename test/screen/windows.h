@@ -16,3 +16,5 @@ inline BOOL GetClientRect(HWND, RECT* r) { *r = { 0, 0, WIDE, HIGH }; return 1; 
 inline BOOL ClientToScreen(HWND, POINT*) { return 1; }
 inline BOOL GetCursorPos(POINT* p) { *p = cursor; return 1; }
 inline BOOL SetCursorPos(int x, int y) { cursor = { x, y }; return 1; }
+#include <cstdio>
+inline int _wfopen_s(FILE** f, const char* path, const wchar_t*) { *f = fopen(path, "rb"); return !*f; }

@@ -3,7 +3,7 @@
 #include "layout.h"
 
 namespace plan {
-struct Pen { Pieces& all; const Catalog& kinds; const Ground& ground; std::string drawing; Table set = {}; };      // set: the options the player chose for what is in hand
+struct Pen { Pieces& all; const Catalog& kinds; const Ground& ground; std::string drawing; Table set = {}; bool own = false; };      // set: the options the player chose for what is in hand. own: the height among them is to stay, also of stairs below a floor
 
 uint32_t Stand(Pen& p, const Thing& t, const Spot& s, std::string* why = nullptr);             // the one that is there already, when there is one on this very spot
 uint32_t String(Pen& p, const Thing& line, uint32_t a, uint32_t b, std::string* why);

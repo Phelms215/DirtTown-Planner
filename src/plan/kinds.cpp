@@ -19,7 +19,7 @@ bool Catalog::Tell(Tab t, std::string* why) {
 }
 bool Catalog::Under(const std::string& type, const std::vector<std::string>& v, std::string* why) {
     for (const std::string& s : v) if (!Path(s)) { if (why) *why = type + ": \"" + s + "\" is no place in the menu. It should read \"power/supports\""; return false; }
-    for (Thing& t : things) if (t.type == type) { t.tabs = v; changes = Next(); return true; }
+    if (const auto i = at.find(type); i != at.end()) { things[i->second].tabs = v; changes = Next(); return true; }
     if (why) *why = type + ": there is no kind of that name yet"; return false;
 }
 static bool ReadUse(const std::string& s, Use* u) {
@@ -34,7 +34,7 @@ static bool ReadOption(const std::string& s, Option* o) {
     double n[4]; for (int i = 0; i < 4; i++) { char* end = nullptr; n[i] = std::strtod(v[(size_t)i + 3].c_str(), &end); if (v[(size_t)i + 3].empty() || *end) return false; }
     *o = { v[0], v[1], v[2], n[0], n[1], n[2], n[3] }; return true;
 }
-const Thing* Catalog::Find(const std::string& type) const { for (const Thing& t : things) if (t.type == type) return &t; return nullptr; }
+const Thing* Catalog::Find(const std::string& type) const { const auto i = at.find(type); return i == at.end() ? nullptr : &things[i->second]; }
 
 bool Catalog::Tell(Thing t, std::string* why) {
     auto no = [&](const char* w) { if (why) *why = (t.type.empty() ? std::string("a kind") : t.type) + " " + w; return false; };
@@ -53,8 +53,8 @@ bool Catalog::Tell(Thing t, std::string* why) {
     if (t.opening + t.on_wall + t.on_ceiling + t.spread > 1 || ((t.opening || t.on_wall || t.on_ceiling) && t.shape != Shape::thing)) return no("can only be one of these: an opening, on a wall, on a ceiling, or drawn from corner to corner");
     if (t.spread) for (const char* key : { "length", "width" }) if (std::none_of(t.options.begin(), t.options.end(), [&](const Option& o) { return o.key == key; })) { const double v = *key == 'w' ? t.w : t.l; t.options.insert(t.options.begin(), { key, *key == 'w' ? "Width" : "Length", "m", std::min(.5, v), std::max(60., v), .25, v }); }
     for (const Option& o : t.options) if (!Id(o.key) || o.title.empty() || !std::isfinite(o.least + o.most + o.step + o.usual) || o.step <= 0 || o.least > o.usual || o.usual > o.most) return no("has an option that needs a key, a title, a step, and its usual value between the least and the most");
-    changes = Next(); for (Thing& o : things) if (o.type == t.type) { o = std::move(t); return true; }
-    LayerOf(t.layer); things.push_back(std::move(t)); return true;
+    changes = Next(); if (const auto i = at.find(t.type); i != at.end()) { things[i->second] = std::move(t); return true; }
+    LayerOf(t.layer); at[t.type] = things.size(); things.push_back(std::move(t)); return true;
 }
 
 bool Catalog::Tell(Layer l, std::string* why) {
@@ -120,10 +120,13 @@ double Length(const Piece& p, const Pieces& all) {
     const auto a = all.All().find(p.ends[0]), b = all.All().find(p.ends[1]); if (a == all.All().end() || b == all.All().end()) return 0;
     return std::hypot(a->second.at[0] - b->second.at[0], a->second.at[2] - b->second.at[2]);
 }
+double Long(const Thing& t, const Piece& p, const Pieces& all) {
+    const Piece *a = p.ends.size() == 2 ? all.Get(p.ends[0]) : nullptr, *b = a ? all.Get(p.ends[1]) : nullptr; const double m = Length(p, all); return t.run && b ? std::hypot(m, a->at[1] - b->at[1]) : m;
+}
 std::vector<Need> Catalog::Needs(const Piece& p, const Pieces& all) const {
     const Thing* t = Find(p.type); if (!t) return {};
     if (t->asks) return t->asks(p);
-    std::vector<Need> out; const double m = Length(p, all);
+    std::vector<Need> out; const double m = Long(*t, p, all);
     for (const Use& u : t->uses) out.push_back({ u.item, u.per_metre ? u.amount * m : u.amount });
     return out;
 }

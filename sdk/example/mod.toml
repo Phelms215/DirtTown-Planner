@@ -1,5 +1,5 @@
 name = "Planner SDK example"
-version = "0.2.0"
+version = "0.3.0"
 author = "Phelms215"
 description = "Shows modders how to add to Planner. Players do not need it."
 loader = "4.0"
@@ -14,3 +14,8 @@ help = "Builds the planned flag pole you stand at."
 name = "belt"
 default = "none"
 help = "Shows the example's tool belt while on foot."
+
+[[setting]]
+name = "trench"
+default = "none"
+help = "Stakes a trench 20 m to the north of you, or pulls its stakes."

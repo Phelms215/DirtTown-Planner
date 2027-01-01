@@ -13,6 +13,7 @@ uint32_t Stand(Pen& p, const Thing& t, const Spot& s, std::string* why) {
     Piece n; n.type = t.type; n.layer = t.layer; n.plan = p.drawing; Choose(p, t, &n); const Size e = Extent(t, n); n.at[0] = s.x; n.at[1] = Foot(t, s, p.all, p.kinds, p.ground, 0, &e); n.at[2] = s.z; n.yaw = s.yaw;
     if (high) return Settle(t, &n, p.all, p.kinds, why) ? Raise(p, t, n, why) : 0;
     if (t.place && !t.place(&n, why)) return 0;
+    if (!p.own) ToFloor(t, &n, p.all, p.kinds);
     return p.all.Add(n);
 }
 uint32_t String(Pen& p, const Thing& line, uint32_t a, uint32_t b, std::string* why) {

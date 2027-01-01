@@ -100,7 +100,7 @@ bool Settle(const Thing& t, Piece* p, const Pieces& all, const Catalog& c, std::
         if (top < -1e8) return no("It lies on walls, and there are none"); p->at[1] = top; return true;
     }
     if (t.on_ceiling) {
-        double low = 1e9; for (const auto& [id, q] : all.All()) if (const Thing* o = c.Find(q.type); o && o->on_top && Covers(*o, q, p->at[0], p->at[2], 0)) low = std::min(low, q.at[1]);
+        double low = 1e9; for (const auto& [id, q] : all.All()) if (const Thing* o = c.Find(q.type); o && o->on_top && Covers(*o, q, p->at[0], p->at[2], 0) && !Open(q, p->at[0], p->at[2], all, c)) low = std::min(low, q.at[1]);
         if (low > 1e8) return no("It hangs from a ceiling, and there is none"); p->at[1] = low - Extent(t, *p).h;
     }
     return true;
@@ -122,11 +122,16 @@ bool Aimed(const Pen& p, const Thing& t, Piece* d, const Hit& h, std::string* wh
     if (t.cover) { const std::vector<Wall> walls = Walls(all, c); if (const Wall* w = WallAt(h, walls, all, c)) return Cover(t, d, *w, w->Off(h.at.x + h.out.x * .02, h.at.z + h.out.z * .02) < 0 ? -1 : 1, all, c, why); if (why) *why = "It covers a wall: point at one"; return false; }
     if (t.on_wall || t.on_ceiling) return Hang(t, d, h.at, h.out, why);
     const Size e = Extent(t, *d); V3 at = h.at; if (h.piece && std::fabs(h.out.y) < .5) at = at + h.out * (std::min(e.w, e.l) / 2 + .02);      // in front of what one points at, not in it
-    const Spot s = Snap(t, at.x, at.z, d->yaw, all, .6); double top = -1e9;
-    for (const auto& [id, q] : all.All()) if (id != d->id && q.ends.empty()) if (const Thing* o = c.Find(q.type); o && (Bears(*o) || (o->on_top && !o->faces)) && Covers(*o, q, s.x, s.z, 0)) if (const double y = q.at[1] + Extent(*o, q).h; y < h.at.y + .3) top = std::max(top, y);
+    Spot s = Snap(t, at.x, at.z, d->yaw, all, .6); double top = -1e9;
+    if (!t.free) if (const Piece* b = Under({ at.x, FootOf(h, all, c), at.z }, all, c, d->id); b && std::fabs(std::sin(2 * b->yaw)) > .002) {      // on a floor that is turned, its own sides are the grid
+        const Size f = Extent(*c.Find(b->type), *b); double u, v; Local(*b, at.x, at.z, &u, &v); const Spot q = Snap(t, u + f.w / 2, v + f.l / 2, d->yaw - b->yaw, Pieces{}, 0); const V3 w = World(*b, q.x - f.w / 2, q.z - f.l / 2, 0); s = { w.x, w.z, (float)std::remainder(q.yaw + b->yaw, 2 * PI) };
+    }
+    for (const auto& [id, q] : all.All()) if (id != d->id && q.ends.empty()) if (const Thing* o = c.Find(q.type); o && (Bears(*o) || (o->on_top && !o->faces)) && Covers(*o, q, s.x, s.z, 0)) if (const double y = q.at[1] + Extent(*o, q).h; y < h.at.y + .3 && y > top && !Open(q, s.x, s.z, all, c)) top = y;
     d->at[0] = s.x; d->at[2] = s.z; d->yaw = s.yaw; d->at[1] = top > -1e8 ? top : Foot(t, s, all, c, p.ground, d->id, &e);
     if (!std::isfinite(p.ground(s.x, s.z))) { if (why) *why = "That is off the map"; return false; }
-    return !t.place || t.place(d, why);
+    if (t.place && !t.place(d, why)) return false;
+    if (!p.own) ToFloor(t, d, all, c);
+    return true;
 }
 bool Laid(const Pen& p, const Thing& t, Piece* d, const Area& a, std::string* why) {
     d->more.Set("width", a.w).Set("length", a.l); d->at[0] = a.at.x; d->at[2] = a.at.z; d->yaw = a.yaw; const Size e = Extent(t, *d);
@@ -155,13 +160,17 @@ uint32_t Raise(Pen& p, const Thing& t, Piece n, std::string* why) {
     if (t.on_top) for (const auto& [id, o] : p.all.All()) if (o.ends.empty() && std::fabs(o.at[1] - n.at[1]) < .1) if (const Thing* k = p.kinds.Find(o.type); k && k->on_top) {      // two of them in one place
         double u, v; Local(o, n.at[0], n.at[2], &u, &v); const Size a = Extent(*k, o), b = Extent(t, n); const double s = std::fabs(std::sin(n.yaw - o.yaw)), c = std::fabs(std::cos(n.yaw - o.yaw)); if (std::fabs(u) < (a.w + b.w * c + b.l * s) / 2 - .2 && std::fabs(v) < (a.l + b.w * s + b.l * c) / 2 - .2) { if (why) *why = k->title + " lies there already. Take it off first"; return 0; }
     }
-    n.id = 0; n.ends.clear(); return p.all.Add(n);
+    n.id = 0; n.ends.clear(); const uint32_t id = p.all.Add(n); if (!Deck(t)) return id;
+    const double top = n.at[1] + Extent(t, n).h; std::vector<Piece> below;      // stairs that were there first, and end within half a meter of this floor
+    for (const auto& [i, o] : p.all.All()) if (const Thing* k = p.kinds.Find(o.type); k && k->climb && o.ends.empty() && o.state == State::planned && o.at[1] < n.at[1]) if (Piece q = o; std::fabs(o.at[1] + Extent(*k, o).h - top) < .5 && ToFloor(*k, &q, p.all, p.kinds) && std::fabs(q.at[1] + Extent(*k, q).h - top) < .01) below.push_back(q);
+    for (const Piece& q : below) if (!(q == *p.all.Get(q.id))) p.all.Put(q);
+    return id;
 }
 uint32_t Upright(Pen& p, const Thing& t, V3 a, V3 b, std::string* why) {
     auto no = [&](const char* s) { if (why) *why = s; return 0u; };
     if (std::hypot(b.x - a.x, b.z - a.z) < .2) return no("Make it a bit longer"); if (!std::isfinite(p.ground(a.x, a.z) + p.ground(b.x, b.z))) return no("That is off the map");
     uint32_t end[2] = {}; const V3 at[2] = { a, b };
-    for (int i = 0; i < 2; i++) for (const auto& [id, o] : p.all.All()) if (o.type == POINT && o.layer == t.layer && std::fabs(o.at[0] - at[i].x) + std::fabs(o.at[1] - at[i].y) + std::fabs(o.at[2] - at[i].z) < .05) end[i] = id;
+    for (int i = 0; i < 2; i++) for (const auto& [id, o] : p.all.All()) if (o.type == POINT && std::fabs(o.at[0] - at[i].x) + std::fabs(o.at[1] - at[i].y) + std::fabs(o.at[2] - at[i].z) < .05 && Shares(o, t, p.all, p.kinds)) end[i] = id;
     if (end[0] && end[1]) for (const auto& [id, o] : p.all.All()) if (o.ends.size() == 2 && ((o.ends[0] == end[0] && o.ends[1] == end[1]) || (o.ends[0] == end[1] && o.ends[1] == end[0]))) if (const Thing* k = p.kinds.Find(o.type); k && k->upright) return no("There is one already");
     for (int i = 0; i < 2; i++) if (!end[i]) { Piece m; m.type = POINT; m.layer = t.layer; m.plan = p.drawing; m.at[0] = at[i].x; m.at[1] = at[i].y; m.at[2] = at[i].z; end[i] = p.all.Add(m); }
     Piece l = Draft(p, t); l.ends = { end[0], end[1] }; return p.all.Add(l);

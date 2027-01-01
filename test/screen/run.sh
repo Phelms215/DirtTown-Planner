@@ -2,7 +2,7 @@
 # usage: run.sh [files of other mods]. Draws the build mode and its menu to pictures without the game: build-test/screen/*.png. To look at, before somebody looks at it in the game
 set -e; cd "$(dirname "$0")/../.."; B=build-test/screen; mkdir -p $B/o; rm -f $B/*.ppm $B/*.png $B/o/*others*
 F="-std=c++20 -O2 -g -w -Itest/screen -Ithird_party/imgui -Ithird_party/modloader -DIMGUI_USER_CONFIG=\"imconfig_game.h\""
-pids=(); for f in third_party/imgui/*.cpp src/plan/*.cpp src/own/*.cpp src/build3d.cpp src/things.cpp src/menu.cpp src/bars.cpp src/controls.cpp test/screen/screen.cpp "$@"; do o=$B/o/$(echo "${f%.cpp}" | tr / _).o; if [ "$f" -nt "$o" ] || [[ $f != third_party/* ]]; then g++ $F -include test/screen/windows.h -c "$f" -o "$o" & pids+=($!); fi; done
+pids=(); for f in third_party/imgui/*.cpp src/plan/*.cpp src/own/*.cpp src/board.cpp src/build3d.cpp src/things.cpp src/menu.cpp src/bars.cpp src/controls.cpp test/screen/screen.cpp "$@"; do o=$B/o/$(echo "${f%.cpp}" | tr / _).o; if [ "$f" -nt "$o" ] || [[ $f != third_party/* ]]; then g++ $F -include test/screen/windows.h -c "$f" -o "$o" & pids+=($!); fi; done
 for p in "${pids[@]}"; do wait "$p"; done; g++ $B/o/*.o -o $B/screen; bad=0; $B/screen || bad=1
 python3 - $B <<'P'
 import sys, glob, zlib, struct

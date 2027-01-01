@@ -6,7 +6,7 @@
 #include <cstring>
 
 namespace own {
-static constexpr double RISE = .19, THIN = .23;       // meters: how high a step is, and the shortest one that is still safe
+static constexpr double PI = 3.14159265358979, RISE = .19, THIN = .23;       // meters: how high a step is, and the shortest one that is still safe
 struct Flight { int n[2] = { 0, 0 }; double rise = 0, run = 0, wide = 0; };      // steps in the first and the second flight
 enum Sort { STRAIGHT, CORNER, BACK, RAMP };
 static Sort Which(const char* t) { return !strcmp(t, "building.stairs.corner") ? CORNER : !strcmp(t, "building.stairs.back") ? BACK : !strcmp(t, "building.ramp") ? RAMP : STRAIGHT; }
@@ -36,6 +36,16 @@ int StairFaces(const PlannerApi* api, const PlanPiece* p, PlanFace* out, int mos
     for (int i = 0; i < g.n; i++) for (PlanPoint& q : g.out[i].p) { const double x = q.x, z = q.z; q.x = w - a.wide - z; q.z = end + x; }
     return f.n + g.n;
 }
+// The same on the map, as sdk/planner.h has it
+int StairFlights(const PlannerApi* api, const PlanPiece* p, PlanFlight* out, int most) {
+    double s[3]; Flight a; const Sort k = Which(p->type); if (k == RAMP || !Read(api, p, s, &a)) return 0; const double w = s[0] / 2, l = s[1] / 2, n = std::sin(p->yaw), c = std::cos(p->yaw), y = a.rise * (a.n[0] + 1), end = -l + a.run * a.n[0];
+    const PlanFlight f[2] = { { { k == STRAIGHT ? 0 : w - a.wide / 2, 0, -l }, 0, a.wide, a.run, a.rise, a.n[0] }, { { k == BACK ? -w + a.wide / 2 : w - a.wide, y, k == BACK ? end : end + a.wide / 2 }, (float)(k == BACK ? PI : -PI / 2), a.wide, a.run, a.rise, a.n[1] } }; const int many = k == STRAIGHT ? 1 : 2;
+    for (int i = 0; out && i < std::min(many, most); i++) { out[i] = f[i]; const double x = f[i].at[0], z = f[i].at[2]; out[i].at[0] = p->at[0] + x * c + z * n; out[i].at[1] = p->at[1] + f[i].at[1]; out[i].at[2] = p->at[2] - x * n + z * c; out[i].yaw = (float)std::remainder((double)p->yaw + f[i].yaw, 2 * PI); } return many;
+}
+int StairLandings(const PlannerApi* api, const PlanPiece* p, PlanLanding* out, int most) {
+    double s[3]; Flight a; const Sort k = Which(p->type); if ((k != CORNER && k != BACK) || !Read(api, p, s, &a)) return 0; const double x = k == BACK ? 0 : (s[0] - a.wide) / 2, z = -s[1] / 2 + a.run * a.n[0] + a.wide / 2, n = std::sin(p->yaw), c = std::cos(p->yaw);
+    if (out && most > 0) *out = { { p->at[0] + x * c + z * n, p->at[1] + a.rise * (a.n[0] + 1), p->at[2] - x * n + z * c }, p->yaw, k == BACK ? s[0] : a.wide, a.wide }; return 1;
+}
 int StairFacts(const PlannerApi* api, const PlanPiece* p, PlanFact* out, int most) {
     double s[3]; Flight a; if (most < 2 || !Read(api, p, s, &a)) return 0;
     if (Which(p->type) == RAMP) { snprintf(out[0].title, 32, "Slope"); snprintf(out[0].text, 64, "1 in %.0f", s[1] / std::max(.01, s[2])); return 1; }
@@ -50,6 +60,6 @@ int StairNeeds(const PlannerApi* api, const PlanPiece* p, PlanNeed* out, int mos
     double s[3]; Flight a; if (most < 4 || !Read(api, p, s, &a)) return 0; int n = 0; auto Put = [&](const char* item, double v) { if (v > 0) { snprintf(out[n].item, sizeof out[n].item, "%s", item); out[n++].amount = v; } };
     if (Which(p->type) == RAMP || !strcmp(p->type, "building.steps")) { Put("concrete_m3", s[0] * s[1] * s[2] / 2 * (Which(p->type) == RAMP ? 1 : 1.15)); return n; }
     const int steps = a.n[0] + a.n[1]; const double along = steps * std::hypot(a.run, a.rise); Put("lumber_2x12", std::ceil(along / 4.88 - .02) * std::max(2., std::ceil(a.wide / .45) + 1)); Put("stair_tread", steps * std::ceil(a.wide / 1.22 - .02));
-    if (a.n[1]) { Put("lumber_2x8", std::ceil((s[0] / .41 + 3) / 3)); Put("osb", std::ceil(s[0] * a.wide / 2.973)); } return n;
+    if (a.n[1]) { const double w = Which(p->type) == BACK ? s[0] : a.wide; Put("lumber_2x8", std::ceil(((std::ceil(w / .41 - .02) + 1) * a.wide + 2 * w) / 4.88 - .02)); Put("osb", std::ceil(w * a.wide / 2.973 - .02)); } return n;      // the landing: a frame with a joist every 16 inches
 }
 }

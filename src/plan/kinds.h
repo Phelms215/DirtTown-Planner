@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace plan {
@@ -15,6 +16,9 @@ struct Point { double x, y, z; };
 struct Node { double x, y, z, rose; bool fixed; };               // a point of a network that came to other ground
 struct Option { std::string key, title, unit; double least = 0, most = 0, step = 0, usual = 0; };      // what the player may set on one
 struct Fact { std::string title, text; };
+struct Flight { Point at; double yaw, wide, run, rise; int steps; };      // of stairs, as sdk/planner.h has it: the middle of the foot of its first riser, and the way one walks up
+struct Landing { Point at; double yaw, wide, l; };               // the middle of its top
+struct Climb { std::vector<Flight> flights; std::vector<Landing> landings; };
 // What a kind is, and the answers of the mod it belongs to. Planner itself knows no more about any of them than this
 struct Thing {
     std::string type, title, about, layer, link, model, solid, from;      // layer: the section it is in. from: the file or mod it came with
@@ -38,6 +42,7 @@ struct Thing {
     std::function<std::vector<Fact>(const Piece&)> facts;
     std::function<std::vector<Need>(const Piece&)> asks;           // a code mod's own answer, in place of `uses`
     std::function<std::vector<Face>(const Piece&)> faces;          // what it looks like, in its own space. Empty: a box of its size, or its model
+    std::function<Climb(const Piece&)> climb;                      // it is stairs: floors above leave an opening for it
 };
 struct Layer { std::string id, title; unsigned color; std::function<void()> check; };      // a section of the list. color: 0xRRGGBB
 struct Tab { std::string id, title; double order = 500; };         // "power", or "power/supports" for one in the second row. order: the least comes first
@@ -65,12 +70,13 @@ public:
     double Price(const std::string& item) const;                   // below 0: nobody knows
     std::vector<Need> Needs(const Piece& p, const Pieces& all) const;
 private:
-    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items; std::vector<Row_> rows; std::vector<Tab> tabs; unsigned changes = Next();
+    std::vector<Thing> things; std::vector<Layer> layers; std::map<std::string, Item> items; std::vector<Row_> rows; std::vector<Tab> tabs; std::unordered_map<std::string, size_t> at; unsigned changes = Next();      // at: where each type is in things
     static unsigned Next();
 };
 double Set(const Thing& t, const Piece& p, const std::string& key);      // an option as the player has it on this one, or its usual value
 struct Size { double w, l, h; };
 Size Extent(const Thing& t, const Piece& p);                       // how big this one is: options called "width", "length" and "height" say so, or its kind does
 double Wide(const Thing& t, const Piece& p);                       // a road may be set wider or narrower: its option "width"
-double Length(const Piece& p, const Pieces& all);                  // metres between the two pieces a line joins
+double Length(const Piece& p, const Pieces& all);                  // metres between the two pieces a line joins, on the map
+double Long(const Thing& t, const Piece& p, const Pieces& all);    // the same, and for a pipe or a wire up and down as well
 }

@@ -36,6 +36,7 @@ Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, c
 struct Warning { std::string text; double x, z; };
 std::vector<Warning> Check(const Catalog& c, const Pieces& all);
 bool Covers(const Thing& t, const Piece& p, double x, double z, double more);      // is this point on it
+bool Shares(const Piece& point, const Thing& t, const Pieces& all, const Catalog& c);      // may an upright line of this kind end at this plain point: one of its own section, or the end of any other wall
 extern const char* const SITE;                                     // the type of a site, see sites.h. Nothing joins on to one
 extern const char* const POINT;                                    // the type of the plain points lines and roads run through
 }

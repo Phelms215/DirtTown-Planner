@@ -83,13 +83,24 @@ static int OneNeeds(const PlanPiece* p, PlanNeed* out, int most) {
 static int PierPlace(PlanPiece* p, char*, int) { double s[3]; if (const double y = High(p->at[0], p->at[2]); api->Size(p, s) && std::isfinite(y) && std::fabs(p->at[1] - y) < .05) p->at[1] = y + (strcmp(p->type, "building.footing") ? .15 : 0) - s[2]; return 1; }      // most of it is in the ground
 static int StairsFaces(const PlanPiece* p, PlanFace* out, int most) { return StairFaces(api, p, out, most); }
 static int StairsFacts(const PlanPiece* p, PlanFact* out, int most) { return StairFacts(api, p, out, most); }
+static int StairsFlights(const PlanPiece* p, PlanFlight* out, int most) { return StairFlights(api, p, out, most); }
+static int StairsLandings(const PlanPiece* p, PlanLanding* out, int most) { return StairLandings(api, p, out, most); }
 static int StairsNeeds(const PlanPiece* p, PlanNeed* out, int most) { return StairNeeds(api, p, out, most); }
 
 // ---- what lies on the walls. A roof rises from the outside of the walls to its ridge, which runs along its length
-static int FloorNeeds(const PlanPiece* p, PlanNeed* out, int most) {
-    double s[3]; List l{ out, most }; if (!api->Size(p, s)) return 0;
-    const double w = std::min(s[0], s[1]), m = std::max(s[0], s[1]); l.Whole("lumber_2x10", (std::ceil(m / STUD) + 1) * std::ceil(w / TWELVE - .02) + std::ceil(2 * m / TWELVE)); l.Sheets("osb", w * m); l.Sheets("drywall", w * m); return l.n;
+// The openings for stairs in it, in m2. more: how many meters of joist they take more than they save: a double one beside them and a double header at both ends. turned: the joists run along its length
+static double Holes(const PlanPiece* p, bool turned, double* more) {
+    PlanGap g[32]; const int n = p->id ? std::min(api->Gaps(p->id, g, 32), 32) : 0; double sum = 0, s[3]; if (n <= 0 || !api->Size(p, s)) return 0; std::vector<double> x, z; const double span = turned ? s[1] : s[0];
+    for (int i = 0; i < n; i++) { for (int k : { -1, 1 }) { x.push_back(g[i].at[0] + k * g[i].wide / 2); z.push_back(g[i].at[1] + k * g[i].lng / 2); } const double along = turned ? g[i].lng : g[i].wide, across = turned ? g[i].wide : g[i].lng; *more += (i && g[i - 1].cause == g[i].cause ? 0 : 2 * span) + 4 * across - std::floor(across / STUD) * along; }
+    std::sort(x.begin(), x.end()); std::sort(z.begin(), z.end());      // two of them may lie over each other: that part counts once
+    for (size_t i = 0; i + 1 < x.size(); i++) for (size_t j = 0; j + 1 < z.size(); j++) { const double a = (x[i] + x[i + 1]) / 2, b = (z[j] + z[j + 1]) / 2; if (std::any_of(g, g + n, [&](const PlanGap& q) { return std::fabs(a - q.at[0]) < q.wide / 2 && std::fabs(b - q.at[1]) < q.lng / 2; })) sum += (x[i + 1] - x[i]) * (z[j + 1] - z[j]); }
+    return sum;
 }
+static int FloorNeeds(const PlanPiece* p, PlanNeed* out, int most) {
+    double s[3], more = 0; List l{ out, most }; if (!api->Size(p, s)) return 0;
+    const double w = std::min(s[0], s[1]), m = std::max(s[0], s[1]), area = std::max(0., w * m - Holes(p, s[0] > s[1], &more)); l.Whole("lumber_2x10", (std::ceil(m / STUD) + 1) * std::ceil(w / TWELVE - .02) + std::ceil(2 * m / TWELVE) + std::ceil(more / TWELVE - .02)); l.Sheets("osb", area); l.Sheets("drywall", area); return l.n;
+}
+static int FloorFacts(const PlanPiece* p, PlanFact* out, int most) { double s[3], more = 0; if (!api->Size(p, s)) return 0; const double gone = Holes(p, false, &more); const int n = Say(out, most, 0, "Area", "%.0f m2", s[0] * s[1] - gone); return gone > 0 ? Say(out, most, n, "Opening for stairs", "%.1f m2", gone) : n; }
 enum Sort { GABLE, HIP, SHED };
 static Sort Which(const char* type) { return !strcmp(type, "building.roof.hip") ? HIP : !strcmp(type, "building.roof.shed") || !strcmp(type, "building.roof.flat") ? SHED : GABLE; }
 struct Roof { double w, l, out, slope, high; };                   // half the width and length of the walls, how far it reaches out, its rise for each metre, and how high the ridge is over the walls
@@ -120,20 +131,21 @@ static int RoofFacts(const PlanPiece* p, PlanFact* out, int most) { Roof r; if (
 
 static void Check() {
     std::vector<PlanPiece> all((size_t)std::max(0, api->Pieces("building.", nullptr, 0))); all.resize((size_t)std::min(api->Pieces("building.", all.data(), (int)all.size()), (int)all.size()));
-    std::set<uint32_t> in; std::vector<PlanPiece> walls; for (const PlanPiece& p : all) if (p.ends[0]) { walls.push_back(p); PlanPiece o[64]; const int n = std::min(api->Openings(p.id, o, 64), 64); for (int i = 0; i < n; i++) in.insert(o[i].id); }
+    std::vector<PlanPiece> any((size_t)std::max(0, api->Pieces("", nullptr, 0))); any.resize((size_t)std::min(api->Pieces("", any.data(), (int)any.size()), (int)any.size()));      // walls of other mods hold a door or a roof as well as ours
+    std::set<uint32_t> in; std::vector<PlanPiece> walls; for (const PlanPiece& p : any) if (double a[3], b[3]; p.ends[0] && api->Line(p.id, a, b)) { walls.push_back(p); PlanPiece o[64]; const int n = std::min(api->Openings(p.id, o, 64), 64); for (int i = 0; i < n; i++) in.insert(o[i].id); }
     for (const PlanPiece& p : all) {
         if (p.state != PLAN_PLANNED) continue;
         if (!strncmp(p.type, "building.stairs", 15) || !strcmp(p.type, "building.steps") || !strcmp(p.type, "building.ramp")) { if (const char* w = StairWrong(api, &p)) api->Warn(p.id, w); continue; }
         if ((!strncmp(p.type, "building.door", 13) || !strncmp(p.type, "building.window", 15)) && !in.count(p.id)) { api->Warn(p.id, !strncmp(p.type, "building.window", 15) ? "This window is in no wall" : "This door is in no wall"); continue; }
         if (strncmp(p.type, "building.roof", 13) && strcmp(p.type, "building.floor")) continue;
         double s[3]; if (!api->Size(&p, s)) continue;
-        bool held = false; const double c = std::cos(p.yaw), n = std::sin(p.yaw); for (const PlanPiece& w : walls) { PlanPiece a, b; double k[3]; if (held || !api->Piece(w.ends[0], &a) || !api->Piece(w.ends[1], &b) || !api->Size(&w, k) || std::fabs(a.at[1] + k[2] - p.at[1]) > .15) continue; const double x = (a.at[0] + b.at[0]) / 2 - p.at[0], z = (a.at[2] + b.at[2]) / 2 - p.at[2]; held = std::fabs(x * c - z * n) < s[0] / 2 + .3 && std::fabs(x * n + z * c) < s[1] / 2 + .3; }
+        bool held = false; const double c = std::cos(p.yaw), n = std::sin(p.yaw); for (const PlanPiece& w : walls) { PlanPiece a, b; double k[3]; if (held || !api->Piece(w.ends[0], &a) || !api->Piece(w.ends[1], &b) || !api->Size(&w, k) || k[0] < .08 || std::fabs(a.at[1] + k[2] - p.at[1]) > .15) continue; const double x = (a.at[0] + b.at[0]) / 2 - p.at[0], z = (a.at[2] + b.at[2]) / 2 - p.at[2]; held = std::fabs(x * c - z * n) < s[0] / 2 + .3 && std::fabs(x * n + z * c) < s[1] / 2 + .3; }
         if (!held) api->Warn(p.id, strcmp(p.type, "building.floor") ? "No walls hold up this roof" : "No walls hold up this floor");
     }
 }
 
 void House(const PlannerApi* planner) {
-    api = planner; if (!api || api->version < 4) return;
+    api = planner; if (!api || api->version < 5) return;
     const PlanSection s = { "buildings", "Buildings", 0x7A4A28, Check }; api->Section(&s);
     struct Part { const char *type, *title, *about; int shape, flags; double w, l, h; std::vector<PlanOption> set; unsigned color; const char* tabs; int (*place)(PlanPiece*, char*, int) = nullptr; int (*facts)(const PlanPiece*, PlanFact*, int) = nullptr; int (*needs)(const PlanPiece*, PlanNeed*, int) = nullptr; int (*faces)(const PlanPiece*, PlanFace*, int) = nullptr; };
     const PlanOption wide = { "width", "Width", "m", 1, 60, .25, 8 }, longer = { "length", "Length", "m", 1, 60, .25, 10 }, pitch = { "pitch", "Pitch", "in 12", 1, 14, 1, 5 }, over = { "overhang", "Overhang", "m", 0, 1.2, .1, .4 }, from = { "from", "Starts at", "m", 0, 8, .1, 0 }, up = { "up", "Goes up to", "m", 0, 8, .1, 0 };
@@ -179,7 +191,7 @@ void House(const PlannerApi* planner) {
         { "building.steps", "Steps", "Concrete steps up to a door.", PLAN_THING, 0, 1.4, .9, .55, { H(.15, 2, .55), W(.8, 6, 1.4), L(.3, 3, .9) }, STONE, STAIRS, nullptr, StairsFacts, StairsNeeds, StairsFaces },
         { "building.ramp", "Ramp", "For wheels. 1 in 12 is easy for a wheelchair.", PLAN_THING, 0, 1.4, 5, .4, { H(.1, 2, .4), W(.9, 8, 1.4), L(.5, 24, 5) }, STONE, STAIRS, nullptr, StairsFacts, StairsNeeds, StairsFaces },
         { "building.railing", "Railing", "Draw it along the edge of a deck, a landing or a stairwell.", PLAN_LINE, PLAN_UPRIGHT, .05, 0, 1.07, { H(.6, 1.4, 1.1) }, 0x505050, STAIRS, nullptr, nullptr, RailNeeds, nullptr },
-        { "building.floor", "Upper floor", "Lies on the walls. Build the next story on it.", PLAN_THING, PLAN_ON_TOP, 8, 10, .3, { wide, longer }, 0xC89850, "exterior/floors, interior/floors", nullptr, AreaFacts, FloorNeeds, nullptr },
+        { "building.floor", "Upper floor", "Lies on the walls. Build the next story on it.", PLAN_THING, PLAN_ON_TOP, 8, 10, .3, { wide, longer }, 0xC89850, "exterior/floors, interior/floors", nullptr, FloorFacts, FloorNeeds, nullptr },
         Roof_("building.roof.gable", "Gable roof", "Two slopes and a ridge. R turns the ridge the other way.", pitch), Roof_("building.roof.hip", "Hip roof", "Slopes on all four sides.", pitch),
         Roof_("building.roof.shed", "Shed roof", "One slope. Set a low pitch for a flat roof.", { "pitch", "Pitch", "in 12", .25, 12, .25, 2 }), Roof_("building.roof.flat", "Flat roof", "Just enough of a slope for the rain to run off. For a shop or a warehouse.", { "pitch", "Pitch", "in 12", .25, 1, .25, .25 }),
         Skin("building.facade.siding", "Vinyl siding", "Covers one side of a wall. Point at the wall and click.", .03, 0xD8DCE0, SKINS, up), Skin("building.facade.wood", "Wood siding", "Boards over one side of a wall.", .03, 0xB07840, SKINS, up), Skin("building.facade.brick", "Brick", "Covers one side of a wall. Set how high it goes for brick below and siding above.", .1, 0xA04830, SKINS, up),
@@ -193,6 +205,7 @@ void House(const PlannerApi* planner) {
         PlanKind k = {}; k.type = p.type; k.title = p.title; k.about = p.about; k.section = "buildings"; k.shape = p.shape; k.flags = p.flags; k.w = (float)p.w; k.l = (float)p.l; k.h = (float)p.h;
         k.options = p.set.data(); k.option_count = (int)p.set.size(); k.place = p.place; k.facts = p.facts; k.needs = p.needs; api->Tell(&k);
         PlanForm f = {}; f.size = sizeof f; f.type = p.type; f.color = p.color; f.faces = p.faces; api->Form(&f); if (p.tabs) api->Under(p.type, p.tabs);
+        if (p.faces == StairsFaces && strcmp(p.type, "building.ramp")) { const PlanClimb c = { sizeof c, p.type, StairsFlights, StairsLandings }; api->Climb(&c); }
     }
 }
 }

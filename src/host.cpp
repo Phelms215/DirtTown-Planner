@@ -1,7 +1,10 @@
 #include "host.h"
 #include "game/game.h"
 #include "plan/file.h"
+#include "plan/kept.h"
 #include "plan/tabs.h"
+#include "plan/writer.h"
+#include "stakes.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -11,13 +14,13 @@ namespace fs = std::filesystem;
 namespace host {
 const char* const MOD = "planner"; const MLApi* ml = nullptr;
 plan::Pieces pieces; plan::Catalog kinds; plan::History history;
-std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, cage = false, controls_board = true, controls_world = true, controls_build = true, no_trees = false; std::set<uint32_t> taken; uintptr_t site = 0; double me[3] = {}, seen_from[3] = {};
+std::string map, title, drawing = "Drawing 1"; std::set<std::string> hidden, hidden_drawings; bool holograms = true, cage = false, controls_board = true, controls_world = true, controls_build = true, no_trees = false; std::set<uint32_t> taken; plan::Sheets sheets; std::set<std::string> hidden_sheets; uintptr_t site = 0; double me[3] = {}, seen_from[3] = {};
 std::map<std::string, plan::Table> settings; std::map<std::string, std::vector<std::string>> own_bars;
 plan::Ground ground = [](double x, double z) { return (double)game::Ground(site, x, z); };
 
-static std::string folder, home, save; static unsigned ticks = 0, kept = 0, seen = 0, changed_at = 0; static fs::file_time_type written; static bool view_dirty = false;
+static std::string folder, home, save; static unsigned ticks = 0, kept = 0, kept_stakes = 0, seen = 0, changed_at = 0; static fs::file_time_type written; static bool view_dirty = false;
 static std::vector<plan::Thing> told; static std::vector<plan::Layer> sections; struct Look { unsigned color; std::function<std::vector<plan::Face>(const plan::Piece&)> faces; }; static std::map<std::string, Look> forms; static double (*price_from)(const char*) = nullptr;
-static std::vector<plan::Tab> tabs; static std::map<std::string, std::vector<std::string>> under;
+static std::map<std::string, std::function<plan::Climb(const plan::Piece&)>> climbs; static std::vector<plan::Tab> tabs; static std::map<std::string, std::vector<std::string>> under;
 
 static fs::path P(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
 static std::string S(const fs::path& p) { const auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
@@ -40,6 +43,7 @@ static void ReadKinds() {
     std::string why; for (const plan::Layer& l : sections) if (!kinds.Tell(l, &why)) wrong.push_back(why);
     for (const plan::Thing& t : told) if (!kinds.Tell(t, &why)) wrong.push_back(why);
     for (const auto& [type, l] : forms) if (const plan::Thing* o = kinds.Find(type); o && !o->faces) { plan::Thing t = *o; t.color = l.color; t.faces = l.faces; kinds.Tell(t, &why); }
+    for (const auto& [type, f] : climbs) if (const plan::Thing* o = kinds.Find(type); o && !o->climb) { plan::Thing t = *o; t.climb = f; kinds.Tell(t, &why); }
     for (const plan::Tab& t : tabs) kinds.Tell(t, &why);
     for (const auto& [type, v] : under) if (kinds.Find(type)) kinds.Under(type, v, &why);
     for (const std::string& w : wrong) ml->Log(MOD, "left out: %s", w.c_str());
@@ -63,6 +67,7 @@ bool Tell(const PlanKind& k, std::string* why) {
     if (k.shape < PLAN_THING || k.shape > PLAN_ROAD) { *why = t.type + ": there is no such shape"; return false; }
     t.spread = (k.flags & (PLAN_SPREAD | PLAN_ON_TOP)) != 0; t.on_top = (k.flags & PLAN_ON_TOP) != 0; t.upright = (k.flags & PLAN_UPRIGHT) != 0; t.opening = (k.flags & PLAN_OPENING) != 0; t.on_wall = (k.flags & PLAN_ON_WALL) != 0; t.on_ceiling = (k.flags & PLAN_ON_CEILING) != 0; t.cover = (k.flags & PLAN_ON_SIDE) != 0; t.run = (k.flags & PLAN_RUN) != 0; if (const auto u = under.find(type); u != under.end()) t.tabs = u->second;
     if (const auto f = forms.find(type); f != forms.end()) { t.color = f->second.color; t.faces = f->second.faces; }
+    if (const auto f = climbs.find(type); f != climbs.end()) t.climb = f->second;
     t.shape = (plan::Shape)k.shape; t.free = (k.flags & PLAN_FREE) != 0; t.hidden = (k.flags & PLAN_HIDDEN) != 0; t.w = k.w; t.l = k.l; t.h = k.h; t.step = k.step;
     for (int i = 0; k.options && i < std::min(k.option_count, 16); i++) { const PlanOption& o = k.options[i]; t.options.push_back({ s(o.key), s(o.title), s(o.unit), o.least, o.most, o.step, o.usual }); }
     if (k.place) t.place = [fn = k.place, type](Piece* p, std::string* w) {
@@ -110,7 +115,21 @@ bool Form(const PlanForm& f, std::string* why) {
     for (plan::Thing& o : told) if (o.type == type) { o.color = l.color; o.faces = l.faces; }
     forms[type] = l; return true;
 }
+bool Climb(const PlanClimb& c, std::string* why) {
+    if (c.size < (int)sizeof c || !c.type || !c.flights || !kinds.Find(c.type)) { *why = std::string(c.type && c.size >= (int)sizeof c ? c.type : "stairs") + ": there is no kind of that name yet, or it does not say its flights"; return false; }
+    const std::string type = c.type; auto climb = [up = c.flights, flat = c.landings, type](const plan::Piece& p) {
+        PlanFlight f[16]; PlanLanding l[16]; PlanPiece q; Fill(p, &q); int n = 0, m = 0; plan::Climb o; if (!Ask(&p, type, "flights", [&] { n = up(&q, f, 16); })) return o; if (flat && !Ask(&p, type, "landings", [&] { m = flat(&q, l, 16); })) m = 0;
+        for (int i = 0; i < std::clamp(n, 0, 16); i++) if (std::isfinite(f[i].at[0] + f[i].at[1] + f[i].at[2] + f[i].yaw + f[i].wide + f[i].run + f[i].rise) && f[i].steps > 0 && f[i].steps < 1000) o.flights.push_back({ { f[i].at[0], f[i].at[1], f[i].at[2] }, f[i].yaw, f[i].wide, f[i].run, f[i].rise, f[i].steps });
+        for (int i = 0; i < std::clamp(m, 0, 16); i++) if (std::isfinite(l[i].at[0] + l[i].at[1] + l[i].at[2] + l[i].yaw + l[i].wide + l[i].lng)) o.landings.push_back({ { l[i].at[0], l[i].at[1], l[i].at[2] }, l[i].yaw, l[i].wide, l[i].lng }); return o;
+    };
+    plan::Thing t = *kinds.Find(type); t.climb = climb; if (!kinds.Tell(t, why)) return false;
+    for (plan::Thing& o : told) if (o.type == type) o.climb = climb;
+    climbs[type] = climb; return true;
+}
 bool Tab(const plan::Tab& t, std::string* why) { if (!kinds.Tell(t, why)) return false; std::erase_if(tabs, [&](const plan::Tab& o) { return o.id == t.id; }); tabs.push_back(t); return true; }
+static std::map<std::string, double> trenches;
+bool Trench(const std::string& type, double depth) { const plan::Thing* t = kinds.Find(type); if (!t || t->shape != plan::Shape::line || !(depth >= .1 && depth <= 10)) return false; trenches[type] = depth; return true; }
+double TrenchOf(const std::string& type) { const auto i = trenches.find(type); return i == trenches.end() ? 0 : i->second; }
 bool Under(const std::string& type, const std::string& paths, std::string* why) {
     std::vector<std::string> v; std::string s; for (char c : paths + ",") if (c == ',') { if (!s.empty()) v.push_back(s); s.clear(); } else if (c != ' ') s += c;
     if (!kinds.Under(type, v, why)) return false;
@@ -165,49 +184,68 @@ static std::string Stamp() { return "# with the save of " + std::to_string((long
 static std::string left; static bool failed = false, view_failed = false; static unsigned tried = 0, view_tried = 0;      // left: the new game's file, until the save has its own
 constexpr unsigned AGAIN = 300;                                    // ticks until what could not be written is tried once more
 static void Write() {
-    std::string why; kept = pieces.Changes(); if (map.empty() || home.empty()) return;
-    tried = ticks; const bool was = failed; failed = !plan::Keep(PlanFile(), left, Stamp() + pieces.Save(), &why);
+    std::string why; kept = pieces.Changes(); kept_stakes = stakes::book.Changes(); if (map.empty() || home.empty()) return;
+    tried = ticks; const bool was = failed; failed = !plan::Keep(PlanFile(), left, Stamp() + pieces.Save() + stakes::book.Save(), &why);
     if (failed && !was) { ml->Log(MOD, "the plan was not saved: %s", why.c_str()); ml->Toast("The plan could not be saved"); }
 }
+// What the plan was at each save of the game, for who goes back to an older one: see plan/kept.h. On a thread of its own, as the whole save is read for it
+static plan::Writer& writer = *new plan::Writer; static std::mutex note_lock; static std::string note; static struct { std::string save, stamp, text; bool fresh = false; } due;
+static void Older() {
+    if (due.save.empty() || home.empty()) { due = {}; return; }
+    writer.Add([home = home, d = std::move(due)] { std::error_code e; const auto t = fs::last_write_time(P(d.save), e); if (e || d.stamp != "# with the save of " + std::to_string((long long)t.time_since_epoch().count()) + "\n") return; std::string why; if (!plan::KeepFor(home, d.save, d.stamp + d.text, d.fresh, &why)) { const std::lock_guard<std::mutex> l(note_lock); note = why; } });
+    due = {};
+}
+static void WithSave(bool fresh) { if (save.empty()) return; if (due.save != save) Older(); due = { save, Stamp(), pieces.Save() + stakes::book.Save(), fresh }; }
+static plan::Data view_was;                                       // as it was read: what we do not know stays in it
 static void WriteView() {
     view_tried = ticks; if (home.empty()) return;
-    plan::Data d; plan::Array h; for (const std::string& l : hidden) h.push_back(l); d.top.Set("format", 1).Set("holograms", holograms).Set("cage", cage).Set("controls", controls_board).Set("controls_world", controls_world).Set("controls_build", controls_build).Set("hidden", h); std::string why;
+    plan::Data d = view_was; plan::Array h; for (const std::string& l : hidden) h.push_back(l); std::erase_if(d.top.keys, [](const auto& k) { return k.first.rfind("bar.", 0) == 0; }); d.top.Set("format", 1).Set("holograms", holograms).Set("cage", cage).Set("controls", controls_board).Set("controls_world", controls_world).Set("controls_build", controls_build).Set("hidden", h); plan::Array hs; for (const std::string& l : hidden_sheets) hs.push_back(l); if (hs.empty()) d.top.Drop("hidden_sheets"); else d.top.Set("hidden_sheets", hs); std::string why;
     for (const auto& [id, slots] : own_bars) { plan::Array a; for (const std::string& s : slots) a.push_back(s); d.top.Set("bar." + id, a); }
     const bool was = view_failed; view_dirty = view_failed = !plan::SaveSafely(home + "/view.toml", plan::Write(d), &why); if (view_failed && !was) ml->Log(MOD, "what is shown was not saved: %s", why.c_str());
 }
 static void ReadView() {
     std::string text, from, why; plan::Data d; if (!plan::LoadSafely(home + "/view.toml", &text, &from) || !plan::Parse(text, &d, &why)) return;
-    holograms = d.top.Flag("holograms", true); cage = d.top.Flag("cage"); controls_board = d.top.Flag("controls", true); controls_world = d.top.Flag("controls_world", true); controls_build = d.top.Flag("controls_build", true); hidden.clear(); for (const std::string& l : d.top.Texts("hidden")) hidden.insert(l);
+    view_was = d; holograms = d.top.Flag("holograms", true); cage = d.top.Flag("cage"); controls_board = d.top.Flag("controls", true); controls_world = d.top.Flag("controls_world", true); controls_build = d.top.Flag("controls_build", true); hidden.clear(); for (const std::string& l : d.top.Texts("hidden")) hidden.insert(l); hidden_sheets.clear(); for (const std::string& l : d.top.Texts("hidden_sheets")) hidden_sheets.insert(l);
     own_bars.clear(); for (const auto& [key, v] : d.top.keys) if (key.rfind("bar.", 0) == 0) own_bars[key.substr(4)] = d.top.Texts(key);
 }
 void Trees() { if (game::CanHideTrees()) no_trees = !no_trees; else ml->Toast("Trees cannot be hidden on this version of the game"); }
 void ViewChanged() { view_dirty = true; }
 static void Load() {
-    std::string text, from, why; pieces.Clear();
-    if (save.empty()) { Remove(NewFile()); Write(); return; }      // an empty one says that this game has no plan, whatever a deleted save left
-    const std::string file = plan::Latest(PlanFile(), NewFile(), save); const bool whole = plan::LoadSafely(file, &text, &from);
+    std::string text, from, why; pieces.Clear(); stakes::book.Clear();
+    if (save.empty()) { plan::SetBack(NewFile()); Write(); return; }      // an empty one says that this game has no plan, whatever a deleted save left
+    const std::string file = plan::Latest(PlanFile(), NewFile(), save); bool whole = plan::LoadSafely(file, &text, &from);
+    if (std::string old; !(whole && text.rfind(Stamp(), 0) == 0) && plan::KeptFor(home, save, &old)) {      // it cannot be read, or it is not the save we knew last: an older one that was put back
+        if (!whole && There(file)) { ml->Log(MOD, "the plan and its copies are damaged"); plan::Aside(file); }
+        if (whole && file == PlanFile() && old.substr(old.find('\n') + 1) != text.substr(text.find('\n') + 1)) plan::SaveSafely(PlanFile() + ".before", text, &why);
+        ml->Log(MOD, "the plan is as it was with this save%s", whole ? ". If you drew on since, that is in the file ending in .before" : ""); text = Stamp() + old.substr(old.find('\n') + 1); whole = true;
+    }
     if (whole && !pieces.Load(text, &why)) {
         ml->Log(MOD, "the plan was not read: %s", why.c_str()); ml->Toast("This map's plan could not be read. It was put aside"); plan::Aside(file); pieces.Clear();
     } else if (!whole && There(file)) { ml->Log(MOD, "the plan and its copies are damaged"); ml->Toast("This map's plan is damaged. It was put aside"); plan::Aside(file); }
     else if (whole) {
+        stakes::book.Load(text);
         if (text.rfind(Stamp(), 0) == 0) { if (const int n = pieces.Revert()) ml->Log(MOD, "%d pieces are planned again: the game was not saved since they were built", n); }
         else pieces.Settle();
+        if (pieces.Odd()) { ml->Log(MOD, "%zu pieces of this plan cannot be read by this version. They stay in its file", pieces.Odd()); ml->Toast("Part of this plan is from another version and is not shown. It is kept"); }
     }
-    if (file == NewFile()) left = file;
-    Write();
+    if (file.rfind(NewFile(), 0) == 0) left = file;
+    Write(); WithSave(false);
 }
 void Start(const std::string& f) { folder = f; home = Profile(); if (!home.empty()) ReadView(); ReadKinds(); }
 void Site(uintptr_t s) {
-    if (!map.empty() && (failed || kept != pieces.Changes())) Write();
+    // the game saves while it closes a map: what was built until then goes with that save
+    if (!map.empty() && !save.empty()) if (const auto t = Time(save); t != fs::file_time_type{} && t != written) { written = t; pieces.Settle(); stakes::Saved(); Write(); WithSave(true); }
+    if (!map.empty() && (failed || kept != pieces.Changes() || kept_stakes != stakes::book.Changes())) Write();
     if (view_dirty) WriteView();
-    left.clear(); failed = false; tried = view_tried = 0; site = s; map.clear(); title.clear(); save.clear(); pieces.Clear(); history.Clear(); taken.clear(); no_trees = false; hidden_drawings.clear(); drawing = "Drawing 1"; ticks = 0;
+    Older(); writer.Wait();
+    left.clear(); failed = false; tried = view_tried = 0; site = s; map.clear(); title.clear(); save.clear(); pieces.Clear(); stakes::book.Clear(); history.Clear(); taken.clear(); sheets.clear(); no_trees = false; hidden_drawings.clear(); drawing = "Drawing 1"; ticks = 0;
     std::string file, slot, name; if (!game::SiteFiles(s, &file, &slot, &name)) return;
     if (!slot.empty()) home = S(P(slot).parent_path().parent_path() / MOD); else if (home.empty()) home = Profile();
     if (home.empty()) { ml->Log(MOD, "the player's folder is not known until the game is saved once"); }
     const fs::path f = P(file); const std::string stem = S(f.stem()), in = S(f.parent_path().filename()); map = stem == in ? stem : in + "/" + stem; title = name; save = slot; written = save.empty() ? fs::file_time_type{} : Time(save);
     ReadKinds(); if (!home.empty()) { ReadView(); Load(); }
     if (!pieces.All().empty()) for (const auto& [id, p] : pieces.All()) if (!p.plan.empty()) { drawing = p.plan; break; }
-    seen = kept = pieces.Changes(); ml->Log(MOD, "map '%s': %zu pieces on the plan", map.c_str(), pieces.All().size());
+    seen = kept = pieces.Changes(); kept_stakes = stakes::book.Changes(); ml->Log(MOD, "map '%s': %zu pieces on the plan", map.c_str(), pieces.All().size());
 }
 void Tick(uintptr_t) {
     if (map.empty()) return;
@@ -216,12 +254,14 @@ void Tick(uintptr_t) {
         std::string file, slot, name;
         if (game::SiteFiles(site, &file, &slot, &name) && !slot.empty() && slot != save) {      // saved for the first time, or into another slot: the plan goes along
             if (save.empty()) left = NewFile(); save = slot; if (home.empty()) home = S(P(slot).parent_path().parent_path() / MOD);
-            written = Time(save); pieces.Settle(); Write();
-        } else if (!save.empty()) if (const auto t = Time(save); t != written) { written = t; pieces.Settle(); Write(); }
+            written = Time(save); pieces.Settle(); stakes::Saved(); Write(); WithSave(true);
+        } else if (!save.empty()) if (const auto t = Time(save); t != written) { written = t; pieces.Settle(); stakes::Saved(); Write(); WithSave(true); }
+        if (!due.save.empty() && plan::Settled(due.save, 2)) Older();
+        if (const std::lock_guard<std::mutex> l(note_lock); !note.empty()) { ml->Log(MOD, "the plan of this save could not be put with the older ones: %s", note.c_str()); note.clear(); }
         if (view_dirty && (!view_failed || ticks - view_tried >= AGAIN)) WriteView();
         if (failed && ticks - tried >= AGAIN) Write();
     }
-    if (kept != pieces.Changes() && ticks - changed_at > 60) Write();
+    if ((kept != pieces.Changes() && ticks - changed_at > 60) || (kept_stakes != stakes::book.Changes() && !stakes::Busy() && ticks % 60 == 0)) Write();
 }
 
 // ---- blueprints: the player's own, and those that came with a map or a mod in its blueprints folder
@@ -233,8 +273,8 @@ std::vector<Print> Blueprints() {
 }
 bool Keep(const std::string& name, const std::string& text, std::string* why) {
     const std::string n = Safe(name); if (n.empty()) { *why = "Give it a name first"; return false; } if (home.empty()) { *why = "Save the game once first"; return false; }
-    std::error_code e; fs::create_directories(P(home) / "blueprints", e); FILE* f = nullptr; _wfopen_s(&f, P(home + "/blueprints/" + n + ".toml").c_str(), L"wb"); bool ok = f && fwrite(text.data(), 1, text.size(), f) == text.size(); if (f) ok = fclose(f) == 0 && ok;
-    if (!ok) *why = "The blueprint could not be saved"; return ok;
+    const std::string f = home + "/blueprints/" + n + ".toml", fresh = f + ".new"; std::string no; std::error_code e; const bool ok = plan::SaveSafely(fresh, text, &no); if (ok) fs::rename(P(fresh), P(f), e);      // whole, or the old one stays
+    if (!ok || e) { Remove(fresh); *why = "The blueprint could not be saved"; return false; } return true;
 }
 bool Forget(const Print& p) { std::error_code e; return p.from.empty() && fs::remove(P(p.file), e); }
 }

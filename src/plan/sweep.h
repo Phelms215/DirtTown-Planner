@@ -16,7 +16,9 @@ int LayAll(Pen& p, const Thing& t, const std::vector<std::vector<Dot>>& ways, st
 // Where two stretches of road meet at an angle their outer corners leave a gap. ways: from there along each, level and of length 1. wide: half of each road.
 // x and z: both outer corners, seen from there, in the order in which the triangle looks up. false: they go straight on
 bool Wedge(V3 way0, double wide0, V3 way1, double wide1, V3* x, V3* z);
-// A pipe or a wire through a building: from one place to the next with square corners, up or down first. yaw: which way the walls run. straight: no corners
-std::vector<V3> Square(V3 a, V3 b, double yaw, bool straight);
+// A pipe or a wire through a building: from one place to the next with square corners. from, to: which way the wall, floor or ceiling looks that it lies on at both ends, when that is known. On a wall it
+// goes up or down first and then along it, over a floor and below a ceiling first along that, and around the corner of two walls it stays on both. Otherwise yaw says which way the walls run. straight: no corners
+std::vector<V3> Square(V3 a, V3 b, double yaw, bool straight, V3 from = {}, V3 to = {});
+V3 Beside(const Thing& t, const Hit& h, const Pieces& all, const Catalog& c, V3* out);      // the middle of a pipe or a wire at what one points at: on its surface, or at the middle of an outlet or a sink. out: which way the wall there looks, all 0 when that is not known
 int LayRun(Pen& p, const Thing& t, const std::vector<V3>& at, std::string* why);
 }

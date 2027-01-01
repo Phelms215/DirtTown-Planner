@@ -15,6 +15,11 @@ bool Covers(const Thing& t, const Piece& p, double x, double z, double more) {
     const Size e = Extent(t, p); const double dx = x - p.at[0], dz = z - p.at[2], s = std::sin(p.yaw), c = std::cos(p.yaw);
     return std::fabs(dx * c - dz * s) <= e.w / 2 + more && std::fabs(dx * s + dz * c) <= e.l / 2 + more;
 }
+bool Shares(const Piece& o, const Thing& t, const Pieces& all, const Catalog& c) {
+    if (o.type != POINT) return false; if (o.layer == t.layer) return true;
+    for (const auto& [id, l] : all.All()) if (l.ends.size() == 2 && (l.ends[0] == o.id || l.ends[1] == o.id)) if (const Thing* k = c.Find(l.type); k && k->upright) return true;
+    return false;
+}
 Spot Snap(const Thing& t, double x, double z, float yaw, const Pieces& all, double near_) {
     if (!t.free) { yaw = Quarter(yaw); x = OnGrid(Across(yaw) ? t.l : t.w, x); z = OnGrid(Across(yaw) ? t.w : t.l, z); }
     Spot s{ x, z, yaw }; if (t.step > 0 || t.spread) return s;
@@ -64,7 +69,7 @@ Course Way(const Thing& t, const Piece& draft, const std::vector<Dot>& points, c
     const auto& pieces = all.All();
     if (t.upright && !t.route) {                                   // a wall: level, on the foundation that is there, or on the highest ground along it. It joins the ends of walls at its own height
         double y = -1e9; for (const Dot& d : q) { const Piece* pad = nullptr; double top = -1e9; for (const auto& [i, o] : pieces) if (o.ends.empty()) if (const Thing* k = kinds.Find(o.type); k && Bears(*k) && Covers(*k, o, d.x, d.z, .2) && o.at[1] + Extent(*k, o).h > top) { top = o.at[1] + Extent(*k, o).h; pad = &o; } const double h = pad ? top : g(d.x, d.z); if (!std::isfinite(h)) { c.off = true; return c; } y = std::max(y, h); }
-        auto End = [&](Dot& d, uint32_t* id) { double best = join; for (const auto& [i, o] : pieces) if (o.ends.empty() && o.type == POINT && o.layer == t.layer && std::fabs(o.at[1] - y) < .3) if (const double a = std::hypot(o.at[0] - d.x, o.at[2] - d.z); a < best) { best = a; *id = i; d = { o.at[0], o.at[2] }; } };
+        auto End = [&](Dot& d, uint32_t* id) { double best = join; for (const auto& [i, o] : pieces) if (o.type == POINT && std::fabs(o.at[1] - y) < .3) if (const double a = std::hypot(o.at[0] - d.x, o.at[2] - d.z); a < best && Shares(o, t, all, kinds)) { best = a; *id = i; d = { o.at[0], o.at[2] }; } };
         const Dot last = q.back(); End(q.front(), &c.first); if (q.size() > 1) End(q.back(), &c.last); if (c.first && c.first == c.last) { c.last = 0; q.back() = last; }
         for (const Dot& d : q) c.p.push_back({ d.x, d.z, g(d.x, d.z), y }); for (size_t i = 0; i + 1 < q.size(); i++) c.length += std::hypot(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z); return c;
     }

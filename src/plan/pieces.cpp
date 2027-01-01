@@ -13,15 +13,16 @@ bool Piece::operator==(const Piece& o) const {
     return id == o.id && type == o.type && layer == o.layer && state == o.state && at[0] == o.at[0] && at[1] == o.at[1] && at[2] == o.at[2]
         && yaw == o.yaw && ends == o.ends && plan == o.plan && more.keys == o.more.keys;
 }
+unsigned Pieces::Next() { static unsigned n = 0; return ++n; }
 const Piece* Pieces::Get(uint32_t id) const { const auto i = pieces.find(id); return i == pieces.end() ? nullptr : &i->second; }
-Piece* Pieces::Edit(uint32_t id) { const auto i = pieces.find(id); if (i == pieces.end()) return nullptr; changes++; return &i->second; }
+Piece* Pieces::Edit(uint32_t id) { const auto i = pieces.find(id); if (i == pieces.end()) return nullptr; changes = Next(); return &i->second; }
 uint32_t Pieces::Add(Piece p) {
     for (uint32_t e : p.ends) if (!pieces.count(e)) return 0;
-    const uint32_t id = p.id = next++; changes++;
+    const uint32_t id = p.id = next++; changes = Next();
     pieces.emplace(id, std::move(p));
     return id;
 }
-void Pieces::Put(const Piece& p) { pieces[p.id] = p; next = std::max(next, p.id + 1); changes++; }
+void Pieces::Put(const Piece& p) { pieces[p.id] = p; next = std::max(next, p.id + 1); changes = Next(); }
 // The plain points a line or road ran through say nothing without it, and a new one would join on to what nobody sees
 static void Loose(std::map<uint32_t, Piece>& all, const std::set<uint32_t>* of) {
     std::set<uint32_t> used; for (const auto& [i, p] : all) used.insert(p.ends.begin(), p.ends.end());
@@ -30,13 +31,13 @@ static void Loose(std::map<uint32_t, Piece>& all, const std::set<uint32_t>* of) 
 bool Pieces::Remove(uint32_t id) {
     std::set<uint32_t> was; for (const auto& [i, p] : pieces) if (i == id || std::count(p.ends.begin(), p.ends.end(), id)) was.insert(p.ends.begin(), p.ends.end());
     if (!pieces.erase(id)) return false;
-    changes++;
+    changes = Next();
     std::erase_if(pieces, [&](const auto& p) { return std::count(p.second.ends.begin(), p.second.ends.end(), id) != 0; });      // nothing hangs on a line
     Loose(pieces, &was); return true;
 }
 void Pieces::Sweep() {
     std::erase_if(pieces, [&](const auto& p) { return std::any_of(p.second.ends.begin(), p.second.ends.end(), [&](uint32_t e) { return !pieces.count(e); }); });
-    changes++;
+    changes = Next();
 }
 
 bool Pieces::Turn(uint32_t id, State now) {
@@ -46,10 +47,10 @@ bool Pieces::Turn(uint32_t id, State now) {
     p->state = now; if (p->more.Text(WAS) == STATE[(int)now]) p->more.Drop(WAS);
     return true;
 }
-void Pieces::Settle() { for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { p.more.Drop(WAS); changes++; } }
+void Pieces::Settle() { for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { p.more.Drop(WAS); changes = Next(); } }
 int Pieces::Revert() {
     int n = 0;
-    for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { if (const int s = StateOf(p.more.Text(WAS)); s >= 0) { p.state = (State)s; n++; } p.more.Drop(WAS); changes++; }
+    for (auto& [id, p] : pieces) if (p.more.Find(WAS)) { if (const int s = StateOf(p.more.Text(WAS)); s >= 0) { p.state = (State)s; n++; } p.more.Drop(WAS); changes = Next(); }
     return n;
 }
 
@@ -85,16 +86,31 @@ static bool ReadAll(const std::string& text, std::map<uint32_t, Piece>* out, Dat
     return true;
 }
 bool Pieces::Read(const std::string& blueprint, std::map<uint32_t, Piece>* out, std::string* why) { Data d; out->clear(); return ReadAll(blueprint, out, &d, why); }
+static const std::vector<RowKind> KINDS = { { "piece", "id", "", "id type layer state=planned|built|damaged at yaw ends plan x.*", "" }, { "stakes", "", "", "key name road for color id x z y", "" } };      // stakes: see survey.cpp
 std::string Pieces::Save() const {
-    Data d; d.top.Set("format", 1).Set("next", (double)next);
+    Data d; d.top = top; if (!d.top.Find("format")) d.top.Set("format", 1); d.top.Set("next", (double)next);
     for (const auto& [i, p] : pieces) plan::Write(d.Add("piece"), p);
-    return plan::Write(d);
+    rest.Add(&d); return plan::Write(d);
 }
 bool Pieces::Load(const std::string& text, std::string* why) {
-    Data d; std::map<uint32_t, Piece> all;
-    if (!ReadAll(text, &all, &d, why)) return false;
-    const double n = d.top.Number("next", 1);
-    Loose(all, nullptr); pieces = std::move(all); changes++;
+    Data d; if (!Parse(text, &d, why)) return false;
+    if (const double f = d.top.Number("format"); !(f >= 1 && f < 1e6)) { if (why) *why = "it is not a plan"; return false; }
+    Rest r; r.Open(&d, KINDS, nullptr); std::map<uint32_t, Piece> all; std::map<uint32_t, Section> was; std::set<uint32_t> held; double high = 0;
+    for (const Section& s : d.sections) {
+        if (s.name != "piece") continue;
+        Piece p; if (!plan::Read(s.table, &p, nullptr) || all.count(p.id)) { r.Hold(s); continue; } was[p.id] = s; const uint32_t id = p.id; all.emplace(id, std::move(p));
+    }
+    const auto hold = [&](uint32_t id) { const auto i = was.find(id); if (i == was.end()) return; r.Hold(i->second); all.erase(id); was.erase(i); };
+    std::vector<uint32_t> bad; for (const auto& [i, p] : all) {
+        bool fine = p.ends.empty() || p.ends.size() == 2; for (uint32_t e : p.ends) { const auto o = all.find(e); fine = fine && o != all.end() && o->second.ends.empty(); } if (!fine) bad.push_back(i);
+    }
+    for (uint32_t i : bad) hold(i);
+    const auto odds = [&] { Data o; r.Add(&o); std::erase_if(o.sections, [](const Section& x) { return x.name != "piece"; }); return o.sections; };
+    std::set<uint32_t> used; for (const auto& [i, p] : all) used.insert(p.ends.begin(), p.ends.end()); for (const Section& s : odds()) for (double e : s.table.Numbers("ends")) if (e >= 1 && e < 4e9) held.insert((uint32_t)e);
+    for (uint32_t i : held) if (const auto p = all.find(i); p != all.end() && p->second.type == "plan.point" && !used.count(i)) hold(i);      // a point only such a line runs through
+    const std::vector<Section> strange = odds(); for (const Section& s : strange) high = std::max(high, s.table.Number("id"));
+    const double n = std::max(d.top.Number("next", 1), high + 1);
+    Loose(all, nullptr); pieces = std::move(all); rest = std::move(r); top = std::move(d.top); odd = strange.size(); changes = Next();
     next = std::max(n >= 1 && n < 4e9 ? (uint32_t)n : 1u, pieces.empty() ? 1u : pieces.rbegin()->first + 1);
     return true;
 }
@@ -116,19 +132,19 @@ std::string Pieces::Copy(const std::vector<uint32_t>& ids, double x, double z) c
 bool Pieces::Paste(const std::string& blueprint, double x, double y, double z, float yaw, const std::string& drawing, std::vector<uint32_t>* out, std::string* why) {
     std::map<uint32_t, Piece> all; if (!Read(blueprint, &all, why)) return false;
     if (all.empty()) { if (why) *why = "there is nothing in it"; return false; }
-    const bool rest = std::isnan(y); if (rest) y = 0;
+    const bool down = std::isnan(y); if (down) y = 0;
     std::map<uint32_t, uint32_t> now; for (const auto& [i, p] : all) now[i] = next++;      // new numbers for all first, as a piece may join a later one
     const double s = std::sin(yaw), c = std::cos(yaw);
     for (auto& [i, p] : all) {
         const double px = p.at[0], pz = p.at[2];
         if (p.ends.empty()) { p.at[0] = x + px * c + pz * s; p.at[1] += y; p.at[2] = z - px * s + pz * c; p.yaw = std::remainder(p.yaw + yaw, 6.2831853f); }
-        if (!rest) { p.more.Drop("over"); }
+        if (!down) { p.more.Drop("over"); }
         p.id = now[i]; p.plan = drawing; p.state = State::planned;
         for (uint32_t& e : p.ends) e = now[e];
         if (out) out->push_back(p.id);
         pieces.emplace(p.id, std::move(p));
     }
-    changes++; return true;
+    changes = Next(); return true;
 }
 
 // ---- undo

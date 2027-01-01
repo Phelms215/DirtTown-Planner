@@ -148,11 +148,24 @@ if (planner->version >= 4) { planner->Tab("mymod", "My mod", 100); planner->Tab(
 `Under` works for any kind there is, also one from your text file.
 
 `Form` says what a kind looks like when that is no box: a color, and a function that gives its sides for what the player set. Roofs do it so.
+Planner keeps the answer until something in the plan changes, so work it out from the piece and the plan alone.
 ```cpp
 PlanForm f = {}; f.size = sizeof f; f.type = "mymod.dormer"; f.color = 0xB04030; f.faces = Faces;   planner->Form(&f);
 ```
 `Size(&piece, s)` is how wide, long and high a piece is as the player set it, and `Openings(wall, out, most)` the doors and windows in a wall: take them
 off what the wall needs.
+
+### Walls and roofs of your own
+A line with `PLAN_UPRIGHT` is a wall like Planner's own, whatever it is made of. It takes every door and window, its corners join those of any other wall, a floor
+or roof goes over it with one click, facades cover it, and outlets, pipes and wires go on it. A kind with `PLAN_SPREAD | PLAN_ON_TOP` and a `Form` that gives its
+faces is a roof. Without `faces`, `PLAN_ON_TOP` is a floor one can walk on: stairs below it leave an opening.
+
+### Stairs of your own
+Since version 5. Tell the kind first, then say how one walks up it. Floors above leave an opening for it, and its option `height` is set to reach the floor.
+```cpp
+PlanClimb c = {}; c.size = sizeof c; c.type = "mymod.ladder"; c.flights = MyFlights; c.landings = MyLandings;      // no landings: null
+if (planner->version >= 5) planner->Climb(&c);
+```
 
 ### Tools of your own in the menu
 A bar of up to nine places, under the tab "Tools".
@@ -198,6 +211,12 @@ For a mod that puts up the real thing, piece by piece. Most of this came with ve
 * **A wall** has no place of its own. `Line(id, from, to)` gives its foot from one end to the other, as Planner draws it. Where two walls meet, both reach
   through the corner. `Size` gives its thickness, length and height, and `Openings` its doors and windows.
 * **Any shape.** `Faces(id, out, most)` gives the sides of a piece on the map: a wall with its holes, the slopes of a roof. It returns how many there are.
+* **The opening for stairs.** `Gaps(floor, out, most)` gives the rectangles that are left open in a floor, in the floor's own space, and which stairs each is for. They
+  move with the stairs, so read them again after `Changes`. `Faces` of the floor has them too. Version 5.
+* **Stairs.** `Flights(id, out, most)` gives each flight from the bottom up: the middle of the foot of its first riser, which way one walks up, how wide it is, and how
+  many steps of what run and rise. `Landings` gives what is between them. One more riser goes from the last step of a flight up to the landing. Version 5.
+* **Pipes and wires.** Each straight part is a piece of its own. The middle line of one goes from `Piece(ends[0])` to `Piece(ends[1])`, and `Size` gives its thickness
+  and how long it is, up and down as well since version 5.
 * **What the player set.** `Kinds` lists the options of each kind, and `Option(&piece, key)` reads one, such as `pitch`.
 * **Your own hologram.** `TakeOver(id, 1)` tells Planner that you draw this piece. It then leaves its own hologram out, on foot and in 3D. The board and the
   materials stay. This is not saved: say it again after a map was opened. When the piece is built, use `SetState` as always.
@@ -205,6 +224,9 @@ For a mod that puts up the real thing, piece by piece. Most of this came with ve
 ```cpp
 double from[3], to[3], s[3]; PlanPiece wall;
 if (planner->Piece(id, &wall) && planner->Line(id, from, to) && planner->Size(&wall, s)) { ... s[2] is how high it is ... }
+
+PlanFlight up[4]; const int flights = planner->version >= 5 ? planner->Flights(stairs, up, 4) : 0;
+for (int f = 0; f < flights && f < 4; f++) for (int i = 0; i < up[f].steps; i++) { ... the top of this tread is at up[f].at[1] + up[f].rise * (i + 1) ... }
 ```
 Planner does not know which side of a wall is outdoors. `sdk/example` has a tool that reads a wall this way.
 
@@ -217,6 +239,40 @@ planner->OpenSite(id);                                    // the player is over 
 `Sites` lists them, `SetSite` with an id changes one, `RemoveSite` takes one away and leaves what is planned on it. `SiteOpen` is the one the player
 is building on. If the `use` of a hot bar tool changes something outside the border then, all it did with that click is taken back.
 A site is no piece: `Pieces` does not list it.
+
+### Set stakes
+Planner can put the game's own grade sticks along a line of yours, so that the player turns on Hold grade and digs to it: a trench for a pipe, a ditch, a
+rail bed. You give the line with the heights to grade to, and it picks the places. Since version 6.
+```cpp
+PlanPoint bottom[] = { { x0, y0 - 1.2, z0 }, { x1, y1 - 1.2, z1 } };      // as many as you have: bends and slopes are followed to 2 cm in height and 10 cm to the side
+PlanStakes s = {}; s.size = sizeof s; s.key = "mymod.trench.12"; s.name = "Water main"; s.kind = PLAN_STAKES_LINE; s.points = bottom; s.count = 2;
+char why[160]; if (planner->version >= 6 && !planner->Stake(&s, why, sizeof why)) ml->Toast(why);
+```
+`PLAN_STAKES_PAD` takes the corners of a pad instead, three or more, each with its height. All of a pad is the outline around its corners: one with a corner that goes in is filled out.
+
+- The sticks are set over the next ticks. `Staked(key)` is below 0 until then, and afterwards says how many stand as they were set.
+- The same `key` again replaces them, and `Unstake(key)` pulls them. Do that when the trench is done: the game has only eight colors, and each set takes one that is empty.
+- Sticks the player set or moved are never touched. When no color is empty `Stake` gives 0, and `why` says so in words for the player.
+- `Trench(type, depth)`: for lines of yours that lie in a trench, a pipe for example. Planner then offers "Set the stakes" when the player selects one, with the marks at the bottom, and you need none of the above.
+- A line is level across to both sides, without an end: the game's sticks hold no width. Tell the player how wide to dig.
+- They are saved with the map by the game. Which ones are yours is kept with the plan, under the key.
+
+### Show what a customer wants
+`Sheet` lays a drawing of yours over the player's plan, in blue: on the board, in the world and while building in 3D. The player can hide it and copy its roads into
+a drawing of their own, but not change it. It takes no materials, gives no warnings and is not in `Pieces`.
+
+```c
+PlanPoint way[] = { { 300, NAN, 440 }, { 312, NAN, 395 }, { 330, NAN, 330 } };      // NAN: on the ground
+PlanMark marks[] = {
+    { PLAN_MARK_STRIP, "New road", way, 3, 6.0, 0, "road.asphalt.6" },      // the last one: what it becomes when it is copied
+};
+PlanSheet sheet = { sizeof(PlanSheet), "mymod.job", "The county's road", marks, 1 };
+if (planner->version >= 6) planner->Sheet(&sheet);
+```
+
+- `PLAN_MARK_AREA` is a border on the ground, `PLAN_MARK_KEEP_OUT` the same in red, `PLAN_MARK_SPOT` one place with a tall pole. A strip with `deep` is a bridge deck that thick.
+- It is not saved. Give it again after a map opened, once `Map()` says which.
+- The same `id` again replaces it, and `count = 0` takes it away.
 
 ### Add to it
 ```cpp
@@ -255,4 +311,5 @@ price from the text files counts.
 
 ## What stays the same
 `PlannerGet(1)` keeps giving you this table. Newer versions only add to its end, and `version` in it says how much is there: 2 since Planner 0.1.1, which
-brought `Move`, 3 since 0.2.0, with building in 3D and hot bars, and 4 since 0.3.0, with sites, `Faces`, `Line` and `TakeOver`.
+brought `Move`, 3 since 0.2.0, with building in 3D and hot bars, 4 since 0.3.0, with sites, `Faces`, `Line` and `TakeOver`, 5 since 0.4.0, with `Gaps`, `Flights`,
+`Landings` and `Climb`, and 6 since 0.5.0, with `Stake`, `Staked`, `Unstake`, `CanStake`, `Trench` and `Sheet`.

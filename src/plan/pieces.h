@@ -1,6 +1,7 @@
 // Everything on the plan of one map: one record for each thing and each stretch of line or road. A plan is one file.
 #pragma once
 #include "data.h"
+#include "rest.h"
 #include <cstdint>
 #include <map>
 #include <string>
@@ -29,8 +30,8 @@ public:
     const Piece* Get(uint32_t id) const;
     Piece* Edit(uint32_t id);                                      // counts as a change
     const std::map<uint32_t, Piece>& All() const { return pieces; }
-    unsigned Changes() const { return changes; }
-    void Clear() { pieces.clear(); next = 1; changes++; }
+    unsigned Changes() const { return changes; }                   // no two plans have the same number, unless one is a copy of the other: what was worked out for it can be kept
+    void Clear() { pieces.clear(); rest = {}; top = {}; odd = 0; next = 1; changes = Next(); }
 
     // What stands in the world goes with the game's save, but the plan is kept at once. So a piece that was built remembers
     // what it was before, until the game has been saved. If the player goes back to the save instead, it is that again.
@@ -45,9 +46,10 @@ public:
     static bool Read(const std::string& blueprint, std::map<uint32_t, Piece>* out, std::string* why);
 
     std::string Save() const;
-    bool Load(const std::string& text, std::string* why);
+    bool Load(const std::string& text, std::string* why);         // what it cannot read of it goes back into the file as it was. false: it is no plan at all
+    size_t Odd() const { return odd; }                            // how many pieces that is
 private:
-    std::map<uint32_t, Piece> pieces; uint32_t next = 1; unsigned changes = 0;
+    std::map<uint32_t, Piece> pieces; Rest rest; Table top; size_t odd = 0; uint32_t next = 1; unsigned changes = 0; static unsigned Next();
 };
 const char* Word(State s);
 

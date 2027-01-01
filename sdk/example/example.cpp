@@ -67,9 +67,16 @@ static void Join() {                                               // from the f
     l.shape = PLAN_LINE; l.w = .06f; l.options = &bulb; l.option_count = 1; l.join = Join; l.path = Path; l.facts = Facts; l.needs = LightNeeds; planner->Tell(&l);
     if (planner->version >= 3) AddBars();
 }
+// Since version 6: a trench for the cable, 20 m to the north of where you stand and 60 cm deep, staked for Hold grade. The same key pulls the stakes again
+static void Trench(const double me[3]) {
+    const char* const key = "example.trench"; if (planner->Staked(key)) { planner->Unstake(key); ml->Toast("The stakes of the trench are pulled"); return; }
+    const double a = planner->Ground(me[0], me[2] - 1), b = planner->Ground(me[0], me[2] - 21); const PlanPoint bottom[] = { { me[0], a - .6, me[2] - 1 }, { me[0], b - .6, me[2] - 21 } };
+    PlanStakes s{}; s.size = sizeof s; s.key = key; s.name = "Cable trench"; s.kind = PLAN_STAKES_LINE; s.points = bottom; s.count = 2; char why[160]; ml->Toast(planner->Stake(&s, why, sizeof why) ? "The trench is staked" : why);
+}
 static void Tick(uintptr_t site) {
     static bool joined = false; if (!joined) { joined = true; Join(); }
     if (static bool on = false; planner && planner->version >= 3 && ml->KeyPressed(MOD, "belt")) planner->ShowBar("example.belt", on = !on);
+    if (double at[3]; planner && planner->version >= 6 && *planner->Map() && ml->KeyPressed(MOD, "trench") && ml->PlayerPos(site, at)) Trench(at);
     double me[3]; if (!planner || !*planner->Map() || !ml->KeyPressed(MOD, "build") || !ml->PlayerPos(site, me)) return;
     // a real mod would now do the work in the world. Here we only say that it is done
     ml->Toast(planner->Built(POLE, me[0], me[2], 4) ? "The flag pole is up" : "No flag pole is planned here");

@@ -4,7 +4,9 @@
 #include "escape.h"
 #include "game/game.h"
 #include "host.h"
+#include "own/own.h"
 #include "plan/raise.h"
+#include "stakes.h"
 #include "world.h"
 #include "paper.h"
 #include <algorithm>
@@ -60,7 +62,7 @@ static struct { ImU32 col[(GW + 1) * (GH + 1)]; double x = 0, z = 0; float zoom 
 static void Sample(const View& v) {
     const float w = v.b.x - v.a.x, h = v.b.y - v.a.y; if (land.at && land.x == cx && land.z == cz && land.zoom == zoom && land.w == w && land.h == h && frames - land.at < 300) return;
     static const struct { const char* name; int r, g, b; } LOOK[] = { { "sand", 214, 190, 140 }, { "gravel", 166, 162, 152 }, { "clay", 182, 122, 92 }, { "asphalt", 92, 94, 100 }, { "ice", 190, 220, 236 }, { "snow", 240, 244, 248 },
-        { "rock", 136, 134, 130 }, { "concrete", 200, 200, 196 }, { "duff", 112, 126, 78 }, { "topsoil", 128, 142, 86 }, { "moraine", 156, 144, 122 }, { "dirt", 170, 130, 92 }, { "quartz", 226, 222, 226 }, { "wet_concrete", 126, 130, 132 } };
+        { "rock", 136, 134, 130 }, { "concrete", 200, 200, 196 }, { "duff", 112, 126, 78 }, { "topsoil", 128, 142, 86 }, { "moraine", 156, 144, 122 }, { "dirt", 170, 130, 92 }, { "gold_ore", 214, 170, 70 }, { "quartz", 226, 222, 226 }, { "wet_concrete", 126, 130, 132 } };
     static ImVec4 by[32]; static uintptr_t of = 0; static float high[(GW + 1) * (GH + 1)]; static int top[(GW + 1) * (GH + 1)]; static bool wet[(GW + 1) * (GH + 1)];
     if (of != host::site || land.at == 0) { of = host::site; for (ImVec4& c : by) c = ImVec4(156, 138, 108, 1); for (const auto& l : LOOK) if (const int m = game::Material(host::site, l.name); m >= 0 && m < 32) by[m] = ImVec4((float)l.r, (float)l.g, (float)l.b, 1); }
     land.x = cx; land.z = cz; land.zoom = zoom; land.w = w; land.h = h; land.at = std::max(frames, 1u); float lo = 1e9f, hi = -1e9f; const float sx = w / GW, sy = h / GH;
@@ -151,6 +153,24 @@ static void Pieces(ImDrawList* dl, const View& v, uint32_t at) {
     }
 }
 
+// Sheets: what a customer wants, in blue under the player's own. What to keep off is red
+static void Sheets(ImDrawList* dl, const View& v) {
+    for (const auto& [id, s] : host::sheets) if (!host::hidden_sheets.count(id)) for (const plan::Marked& m : s.marks) {
+        const ImU32 c = m.kind == plan::Mark::keep_out ? paper::kRed : IM_COL32(24, 96, 200, 255); std::vector<ImVec2> q; for (const plan::Point& p : m.points) q.push_back(v.To(p.x, p.z));
+        if (m.kind == plan::Mark::spot) { const float r = 7 * paper::S(); dl->AddQuadFilled(ImVec2(q[0].x, q[0].y - r), ImVec2(q[0].x + r, q[0].y), ImVec2(q[0].x, q[0].y + r), ImVec2(q[0].x - r, q[0].y), c); dl->AddQuad(ImVec2(q[0].x, q[0].y - r), ImVec2(q[0].x + r, q[0].y), ImVec2(q[0].x, q[0].y + r), ImVec2(q[0].x - r, q[0].y), IM_COL32_WHITE, 1.5f); if (!m.name.empty()) Label(dl, ImVec2(q[0].x, q[0].y + r + 3), m.name.c_str(), c); continue; }
+        if (m.kind == plan::Mark::strip) {
+            dl->AddPolyline(q.data(), (int)q.size(), paper::Col(c, .28f), 0, std::max(3.f, (float)m.wide * zoom)); if (const float half = (float)m.wide * zoom / 2; half > 3) for (int edge : { -1, 1 }) {      // its edges, or it is lost over water
+                std::vector<ImVec2> e; for (size_t i = 0; i < q.size(); i++) { const ImVec2 a = q[i ? i - 1 : 0], b = q[std::min(i + 1, q.size() - 1)]; const float l = std::max(.01f, std::hypot(b.x - a.x, b.y - a.y)); e.push_back(ImVec2(q[i].x - (b.y - a.y) / l * half * (float)edge, q[i].y + (b.x - a.x) / l * half * (float)edge)); }
+                dl->AddPolyline(e.data(), (int)e.size(), c, 0, 2.f);
+            }
+            dl->AddPolyline(q.data(), (int)q.size(), c, 0, 1.6f); const size_t k = q.size() / 2; if (!m.name.empty()) Label(dl, ImVec2(q[k].x, q[k].y + std::max(6.f, (float)m.wide * zoom / 2 + 4)), m.name.c_str(), c); continue;
+        }
+        if (m.kind == plan::Mark::keep_out) dl->AddConcavePolyFilled(q.data(), (int)q.size(), paper::Col(c, .16f)); ImVec2 top = q[0];
+        for (size_t i = 0; i < q.size(); i++) { Dashes(dl, q[i], q[(i + 1) % q.size()], c, 2.f, 10, 5); if (q[i].y < top.y) top = q[i]; }
+        if (!m.name.empty()) { ImVec2 a = q[0], b = q[0]; for (const ImVec2& p : q) { a.x = std::min(a.x, p.x); b.x = std::max(b.x, p.x); a.y = std::min(a.y, p.y); } Label(dl, ImVec2((a.x + b.x) / 2, a.y + 4), m.name.c_str(), c); }
+    }
+}
+
 // Sites: a dashed rectangle with its name, which can be clicked. Returns the one whose name is at the mouse
 constexpr ImU32 ORANGE = IM_COL32(196, 84, 16, 255);
 static uint32_t Sites(ImDrawList* dl, const View& v, ImVec2 m) {
@@ -209,7 +229,7 @@ static void Map(ImVec2 size) {
     const Thing* t = Chosen(); const double mx = v.X(io.MousePos.x), mz = v.Z(io.MousePos.y), join = std::max(1., 14. / zoom); const bool strings = t && t->shape == Shape::line && t->join, along = t && t->shape != Shape::thing && !strings;
     const uint32_t at = !over || (t && !strings) || tool == PASTE || tool == MEASURE || tool == SITE ? 0 : Under(v, io.MousePos, strings ? t : nullptr);
     if (!picked.empty()) site_ = 0;
-    Pieces(dl, v, at); const uint32_t label = Sites(dl, v, over && tool == SELECT ? io.MousePos : ImVec2(-1, -1));
+    Sheets(dl, v); Pieces(dl, v, at); const uint32_t label = Sites(dl, v, over && tool == SELECT ? io.MousePos : ImVec2(-1, -1));
     if (zoom > 1.5f) for (size_t i = 0; i < game::Machines(host::site); i++) if (double p[3]; game::Where(host::site, i, p)) dl->AddCircle(v.To(p[0], p[2]), 4, IM_COL32(20, 20, 20, 130), 8, 1.5f);
     { float yaw = 0; const bool walks = game::Look(host::site, &yaw); const ImVec2 o = v.To(host::me[0], host::me[2]); const float way = -yaw - PI; auto q = [&](float a, float r) { return ImVec2(o.x + std::sin(way + a) * r * k, o.y + std::cos(way + a) * r * k); }; dl->AddCircleFilled(o, 6 * k, IM_COL32(255, 255, 255, 220)); if (walks) dl->AddTriangleFilled(q(0, 13), q(2.4f, 8), q(-2.4f, 8), paper::kRed); dl->AddCircleFilled(o, 4 * k, paper::kRed); }
 
@@ -372,6 +392,23 @@ static void Things(float h) {
     ImGui::EndChild();
     if (t) { ImGui::BeginChild("##about", ImVec2(0, foot)); paper::Rule(); { paper::Font f(paper::fBold, 16); ImGui::PushStyleColor(ImGuiCol_Text, paper::kInk); ImGui::PushTextWrapPos(0); ImGui::TextUnformatted(t->title.c_str()); ImGui::PopTextWrapPos(); ImGui::PopStyleColor(); } paper::Note(t->about.c_str()); const Piece d = Draft(*t); for (const plan::Option& o : t->options) { double v = plan::Set(*t, d, o.key); if (Set(o, &v, ImGui::GetContentRegionAvail().x)) settings[t->type].Set(o.key, v); } ImGui::EndChild(); }
 }
+// The game's grade sticks for what is selected
+static void Stakes(float w) {
+    const float k = paper::S(); double wide = 0, deep = 0, thick = 0; bool road = false, pad = false; for (uint32_t id : picked) if (const Piece* p = pieces.Get(id)) if (const Thing* t = host::KindOf(*p)) { if (t->shape == Shape::road && p->ends.size() == 2) { road = true; thick = std::max(thick, own::Layers(p->type)); wide = std::max(wide, plan::Wide(*t, *p)); } pad |= p->ends.empty() && plan::Bears(*t); if (p->ends.size() == 2) deep = std::max(deep, host::TrenchOf(p->type)); }
+    if (!road && !pad && !(deep > 0)) return;
+    ImGui::Dummy(ImVec2(0, 2 * k)); if (!stakes::Can()) { paper::Note("Setting stakes does not work on this version of the game."); return; }
+    static std::set<uint32_t> of; static unsigned at = 0, was = 0; static int n = 0, age = 0; if (of != picked || at != pieces.Changes() || was != stakes::book.Changes() || ++age > 30) { of = picked; at = pieces.Changes(); was = stakes::book.Changes(); age = 0; n = stakes::Standing(Picked()); }
+    static bool base = false; if (thick > 0) { char b[80]; if (base) snprintf(b, sizeof b, "Marks: the ground under it, -%.0f cm", thick * 100); else snprintf(b, sizeof b, "Marks: the finished road"); if (paper::Button(b, ImVec2(w, 0), base, paper::kCaps * .85f, 26 * k)) base = !base; }
+    if (paper::Button(stakes::Busy() ? "Setting..." : n ? "Set the stakes again" : "Set the stakes", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k) && !stakes::Busy()) { std::string why; if (!stakes::Set(Picked(), &why, base ? thick : 0)) host::ml->Toast(why.c_str()); }
+    if (n) { char b[48]; snprintf(b, sizeof b, "Pull the stakes (%d)", n); if (paper::Button(b, ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k) && !stakes::Busy()) stakes::Pull(Picked()); }
+    if (road) { char b[280]; snprintf(b, sizeof b, "Grade sticks along the middle%s, at the height of %s. They hold no width: Hold grade keeps the blade level to both sides, as far as you drive. This road is %.4g m wide, %.4g m to each side.", picked.size() == 1 ? " of the whole road" : "", base && thick > 0 ? "the ground its stone goes on" : "the finished road", wide, wide / 2); paper::Note(b); }
+    if (deep > 0) { char b[200]; snprintf(b, sizeof b, "Grade sticks along the line, their marks %.2g m under the ground: the bottom of the trench. Dig down to them yourself, or give the trench to a hired worker.", deep); paper::Note(b); }
+    if (pad) paper::Note("Grade sticks 1 m outside it, at the height of the ground it stands on. Hold grade keeps everything inside them level.");
+}
+static void LostStakes(float w) {
+    static std::vector<stakes::Row> rows; static int age = 0; if (++age > 30) { age = 0; rows = stakes::Lost(); } if (rows.empty()) return;
+    paper::Sub("Other stakes"); int i = 0; for (const stakes::Row& r : rows) { ImGui::PushID(i++); if (paper::Button(("Pull " + r.title).c_str(), ImVec2(w, 0), false, paper::kCaps * .85f, 26 * paper::S()) && !stakes::Busy()) { if (r.key.empty()) stakes::Pull(r.ids); else stakes::PullCalled(r.key); } ImGui::PopID(); }
+}
 static void Selected(float w) {
     if (picked.empty()) return;
     const float k = paper::S(), half = (w - 5 * k) / 2; paper::Sub("Selected"); const Piece* one = picked.size() == 1 ? pieces.Get(*picked.begin()) : nullptr; size_t built = 0; for (uint32_t id : picked) if (const Piece* p = pieces.Get(id)) built += p->state == State::built;
@@ -392,6 +429,7 @@ static void Selected(float w) {
     ImGui::SameLine(0, 5 * k); if (paper::Button("Delete", ImVec2(half, 0), false, paper::kCaps * .85f, 26 * k)) Edit([] { plan::Pen p = host::Pen(); plan::Clear(p, Picked()); });
     const bool other = std::any_of(picked.begin(), picked.end(), [](uint32_t id) { const Piece* p = pieces.Get(id); return p && p->plan != host::drawing; });
     if ((other || host::Drawings().size() > 1) && paper::Button(((other ? "Put on " : "On ") + host::drawing).c_str(), ImVec2(w, 0), !other, paper::kCaps * .85f, 26 * k) && other) Edit([] { for (uint32_t id : Picked()) if (Piece* p = pieces.Edit(id)) p->plan = host::drawing; });
+    Stakes(w);
     ImGui::Dummy(ImVec2(0, 2 * k)); Type("##print", "Blueprint name", print_name, sizeof print_name, w);
     if (paper::Button("Save as blueprint", ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k)) { const Dot m = plan::Middle(pieces, Picked()); std::string why; if (host::Keep(print_name, plan::Print(host::Pen(), Picked(), m.x, m.z), &why)) { host::ml->Toast("Blueprint saved"); *print_name = 0; } else host::ml->Toast(why.c_str()); }
 }
@@ -416,7 +454,16 @@ static int Row(const std::vector<std::pair<const char*, bool>>& all) {
 }
 static void Lists() {
     const float k = paper::S(), w = ImGui::GetContentRegionAvail().x - 4 * k, half = (w - 5 * k) / 2; char b[96]; ImGui::PushItemWidth(w);
-    Selected(w); SiteList(w);
+    Selected(w); LostStakes(w); SiteList(w);
+    if (!host::sheets.empty()) {
+        paper::Sub("What the customer wants"); for (const auto& [id, s] : host::sheets) {
+            ImGui::PushID(id.c_str()); const bool shown = !host::hidden_sheets.count(id); const int hit = Pick("s", s.title, false, 0, IM_COL32(24, 96, 200, 255), &shown);
+            if (hit == 2) { if (shown) host::hidden_sheets.insert(id); else host::hidden_sheets.erase(id); host::ViewChanged(); world::Again(); }
+            if (hit == 1) { double x = 0, z = 0; size_t n = 0; for (const plan::Marked& m : s.marks) for (const plan::Point& p : m.points) { x += p.x; z += p.z; n++; } if (n) { cx = x / (double)n; cz = z / (double)n; } }
+            if (s.Copies() && paper::Button(("Copy to " + host::drawing).c_str(), ImVec2(w, 0), false, paper::kCaps * .85f, 26 * k)) { int n = 0; Edit([&] { n = plan::Copy(s, &pieces, kinds, host::ground, host::drawing); }); host::ml->Toast(n ? "Copied. This one is yours to change" : "It is on your plan already"); } ImGui::PopID();
+        }
+        paper::Note("Nobody can change this one. Hide it and draw your own, or copy it and change the copy.");
+    }
     paper::Sub("Drawings"); static bool renaming = false, ready = false;
     for (const std::string& d : host::Drawings()) { const bool shown = !host::hidden_drawings.count(d); const int hit = Pick(d.c_str(), d, d == host::drawing, 0, 0, &shown); if (hit == 1) { host::drawing = d; renaming = false; } if (hit == 2) { if (shown) host::hidden_drawings.insert(d); else host::hidden_drawings.erase(d); world::Again(); } }
     if (renaming) {

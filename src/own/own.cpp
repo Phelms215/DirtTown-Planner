@@ -19,6 +19,7 @@ static const Sort SORTS[] = {
     { "road.base", "Road base", "Graded and covered with crushed stone, ready to be paved. A circle of it is the start of a roundabout.", 10, 0, .10, .3, nullptr },
 };
 static const Sort* Of(const char* type) { for (const Sort& s : SORTS) if (!strcmp(s.type, type)) return &s; return nullptr; }
+double Layers(const std::string& type) { const Sort* s = Of(type.c_str()); return s ? s->thick + s->gravel : 0; }
 static double Ground(double x, double z) { return api->Ground(x, z); }
 static double Wide(const PlanPiece& p) { return api->Option(&p, "width"); }
 static void Put(PlanNeed* out, int most, int* n, const char* item, double amount) { if (amount > 0 && *n < most) { snprintf(out[*n].item, sizeof out[*n].item, "%s", item); out[(*n)++].amount = amount; } }

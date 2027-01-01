@@ -7,7 +7,7 @@
 namespace game {
 struct Text { const char* p; uint64_t n; char buf[16]; };          // the game's std::string
 static const MLApi* ml; static const char* mod; static const GameBuild* B;
-static void (*orig_frame)(uintptr_t); static void (*draw_cb)(uintptr_t);
+static void (*orig_frame)(uintptr_t); static void* (*orig_frame_gives)(void*, uintptr_t); static void (*draw_cb)(uintptr_t);
 template <class F> static F Fn(const Routine& r) { return reinterpret_cast<F>(ml->game + r.rva); }
 
 // ---- the camera. The game works it out for each picture, and the next thing it does is a call we listen to. There we put ours in its place,
@@ -54,17 +54,18 @@ static uintptr_t Settings() {
 bool CanHideHud() { return orig_settings != nullptr; }
 void HideHud(bool on) { plain = on && orig_settings ? 4 : 0; }
 
-static void Frame(uintptr_t site) {
-    orig_frame(site);
+static void Drawn(uintptr_t site) {
     __try { if (draw_cb) draw_cb(site); }
     __except (EXCEPTION_EXECUTE_HANDLER) { draw_cb = nullptr; ml->Log(mod, "drawing the holograms failed. They are off until the game is started again"); }
 }
+static void Frame(uintptr_t site) { orig_frame(site); Drawn(site); }
+static void* FrameGives(void* out, uintptr_t site) { void* const given = orig_frame_gives(out, site); Drawn(site); return given; }
 bool Init(const MLApi* api, const char* name, void (*on_draw)(uintptr_t)) {
     ml = api; mod = name; draw_cb = on_draw; B = FindBuild(ml->game_id);
     if (!B) { ml->Log(mod, "off: it does not know this version of the game (%s) yet", ml->game_id); return false; }
     const struct { const char* what; const Routine& r; } all[] = { { "load model", B->load_model }, { "alloc", B->alloc }, { "release", B->release }, { "ground", B->ground }, { "ground cell", B->cell }, { "frame", B->frame_fn } };
     for (const auto& a : all) if (!Matches(ml->game, a.r)) { ml->Log(mod, "off: the game's %s routine is not what was expected", a.what); B = nullptr; return false; }
-    if (!ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame)) { ml->Log(mod, "off: the drawing call could not be hooked"); B = nullptr; return false; }
+    if (!(B->frame_gives ? ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&FrameGives, (void**)&orig_frame_gives) : ml->HookCall(mod, B->frame.site, B->frame.target, (void*)&Frame, (void**)&orig_frame))) { ml->Log(mod, "off: the drawing call could not be hooked"); B = nullptr; return false; }
     if (!Matches(ml->game, B->after_fn) || !ml->HookCall(mod, B->after_camera.site, B->after_camera.target, (void*)&After, (void**)&orig_after)) { orig_after = nullptr; ml->Log(mod, "building in 3D is off: the camera was not found. The board works"); }
     if (!Matches(ml->game, B->pick_fn) || !ml->HookCall(mod, B->pick.site, B->pick.target, (void*)&Pick, (void**)&orig_pick)) { orig_pick = nullptr; ml->Log(mod, "trees cannot be hidden: the routine that picks them was not what was expected"); }
     if (B->hud >= (int)sizeof answer || !Matches(ml->game, B->settings_fn) || !ml->HookCall(mod, B->settings.site, B->settings.target, (void*)&Settings, (void**)&orig_settings)) { orig_settings = nullptr; ml->Log(mod, "the game's own belt stays on the screen while building in 3D: its switch was not found"); }
@@ -75,8 +76,13 @@ static bool Read(uintptr_t at, char* out, size_t n) {
     const Text& t = At<Text>(at); *out = 0; if (!t.p || !t.n || t.n >= n) return false;
     memcpy(out, t.p, (size_t)t.n); out[t.n] = 0; return true;
 }
+static bool ReadPath(uintptr_t at, char* out, size_t n) {
+    if (!B->plain) return Read(at, out, n);
+    const char* p = At<const char*>(at); *out = 0; const size_t many = p ? strnlen(p, n) : 0; if (!many || many >= n) return false;
+    memcpy(out, p, many + 1); return true;
+}
 static bool ReadFiles(uintptr_t site, char* file, char* save, char* title, size_t n) {
-    __try { Read(site + B->site_name, title, n); Read(site + B->site_save, save, n); return Read(site + B->site_file, file, n) && !strstr(file, "/data/ui/"); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    __try { Read(site + B->site_name, title, n); ReadPath(site + B->site_save, save, n); return ReadPath(site + B->site_file, file, n) && !strstr(file, "/data/ui/"); } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 bool SiteFiles(uintptr_t site, std::string* file, std::string* save, std::string* title) {
     char f[1024] = "", s[1024] = "", t[1024] = ""; if (!B || !site || !ReadFiles(site, f, s, t, sizeof f)) return false;
@@ -179,8 +185,8 @@ struct Range { int32_t part; uint8_t material, rest[0x27]; };
 static_assert(sizeof(Range) == 0x2C);
 
 static uintptr_t ModelAt(uintptr_t site, int i) {                  // they sit two to a block in a std::deque
-    const uintptr_t d = site + B->models; const int64_t n = int64_t(At<uintptr_t>(d) - At<uintptr_t>(d + 8)) / 0xC0 + i;
-    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * 0xC0;
+    const uintptr_t d = site + B->models; const int64_t n = int64_t(At<uintptr_t>(d) - At<uintptr_t>(d + 8)) / B->model_size + i;
+    return At<uintptr_t>(At<uintptr_t>(d + 0x18) + (n >> 1) * 8) + (n & 1) * B->model_size;
 }
 static void Append(uintptr_t site, const Item& it) {
     uintptr_t& list = At<uintptr_t>(site + B->items); uint64_t &count = At<uint64_t>(site + B->items + 8), &room = At<uint64_t>(site + B->items + 16);

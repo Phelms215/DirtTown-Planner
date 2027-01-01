@@ -15,6 +15,8 @@ struct Faces {
 };
 int OpeningFaces(const PlannerApi* api, const PlanPiece* p, PlanFace* out, int most);      // doors and windows, in openings.cpp
 int StairFaces(const PlannerApi* api, const PlanPiece* p, PlanFace* out, int most);        // in stairs.cpp
+int StairFlights(const PlannerApi* api, const PlanPiece* p, PlanFlight* out, int most);
+int StairLandings(const PlannerApi* api, const PlanPiece* p, PlanLanding* out, int most);
 int StairFacts(const PlannerApi* api, const PlanPiece* p, PlanFact* out, int most);
 int StairNeeds(const PlannerApi* api, const PlanPiece* p, PlanNeed* out, int most);
 const char* StairWrong(const PlannerApi* api, const PlanPiece* p);                         // null: nothing

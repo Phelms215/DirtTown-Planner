@@ -51,11 +51,20 @@ int LayAll(Pen& p, const Thing& t, const std::vector<std::vector<Dot>>& ways, st
     if (!n && why) *why = "Make it a bit bigger";
     return n;
 }
-std::vector<V3> Square(V3 a, V3 b, double yaw, bool straight) {
+std::vector<V3> Square(V3 a, V3 b, double yaw, bool straight, V3 from, V3 to) {
     if (straight) return { a, b };
-    std::vector<V3> v{ a }; const double s = std::sin(yaw), c = std::cos(yaw), dx = b.x - a.x, dz = b.z - a.z, u = dx * c - dz * s; auto To = [&](V3 q) { const V3 d = q - v.back(); if (Dot3(d, d) > 1e-4) v.push_back(q); };
-    if (std::fabs(b.y - a.y) > .02) To({ a.x, b.y, a.z }); else b.y = a.y;
-    To({ a.x + u * c, b.y, a.z - u * s }); To(b); if (v.size() > 1) v.back() = b; return v;
+    auto Wall_ = [](V3 n) { return std::hypot(n.x, n.z) > .7; }; const bool wall = Wall_(from), wall2 = Wall_(to), level = std::fabs(from.y) > .7; if (std::fabs(b.y - a.y) <= .02) b.y = a.y;
+    std::vector<V3> v{ a }; auto To = [&](V3 q) { const V3 d = q - v.back(); if (Dot3(d, d) > 1e-4) v.push_back(q); }; if (!level) To({ a.x, b.y, a.z }); const double y = level ? a.y : b.y;
+    if (wall) yaw = std::atan2(from.x, from.z); else if (wall2) yaw = std::atan2(to.x, to.z);
+    const double s = std::sin(yaw), c = std::cos(yaw), dx = b.x - a.x, dz = b.z - a.z; double u = dx * c - dz * s;      // along the wall, and then away from it
+    if (wall && wall2) { const double t = std::atan2(to.x, to.z), k = std::sin(t - yaw); if (std::fabs(k) > .2) u = (dx * std::sin(t) + dz * std::cos(t)) / k; }      // as far as where both walls meet
+    To({ a.x + u * c, y, a.z - u * s }); if (level) To({ b.x, y, b.z }); To(b); if (v.size() > 1) v.back() = b; return v;
+}
+V3 Beside(const Thing& t, const Hit& h, const Pieces& all, const Catalog& c, V3* out) {
+    const double off = std::max(.02, t.w / 2) + .01; V3 at = h.at + h.out * off; *out = h.out; const Piece* o = all.Get(h.piece); const Thing* k = o ? c.Find(o->type) : nullptr;
+    if (!k || !o->ends.empty() || k->spread || k->cover || k->opening || k->w >= 1.5 || k->l >= 1.5) return at;
+    const Size e = Extent(*k, *o); if (k->on_wall) { *out = { std::sin(o->yaw), 0, std::cos(o->yaw) }; at = V3{ o->at[0], h.at.y, o->at[2] } + *out * (off - e.l / 2); }      // as far from the wall as all the rest of it
+    else if (k->on_ceiling) { *out = { 0, -1, 0 }; at = { o->at[0], o->at[1] + e.h - off, o->at[2] }; } else { *out = {}; at.x = o->at[0]; at.z = o->at[2]; } return at;
 }
 int LayRun(Pen& p, const Thing& t, const std::vector<V3>& at, std::string* why) {
     auto no = [&](const char* s) { if (why) *why = s; return 0; }; if (at.size() < 2) return no("Click where it goes to");

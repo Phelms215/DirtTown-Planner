@@ -33,7 +33,8 @@ std::string Mesh(const std::vector<Bar>& bars, unsigned color) {
 std::string Mesh(const std::vector<Face>& faces, unsigned color) {
     std::vector<V> v;
     for (const Face& f : faces) {
-        double a[3], b[3]; for (int k = 0; k < 3; k++) { a[k] = f.p[1][k] - f.p[0][k]; b[k] = f.p[2][k] - f.p[0][k]; } double n[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] }; const double m = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (m < 1e-9) continue;
+        const bool same = std::fabs(f.p[1][0] - f.p[0][0]) + std::fabs(f.p[1][1] - f.p[0][1]) + std::fabs(f.p[1][2] - f.p[0][2]) < 1e-6; const int one = same ? 2 : 1, two = same ? 3 : 2;      // a triangle, with its first corner twice
+        double a[3], b[3]; for (int k = 0; k < 3; k++) { a[k] = f.p[one][k] - f.p[0][k]; b[k] = f.p[two][k] - f.p[0][k]; } double n[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] }; const double m = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (m < 1e-9) continue;
         for (int side : { 1, -1 }) for (int i : { 0, 1, 2, 0, 2, 3 }) { const int at = side > 0 ? i : (4 - i) % 4; V q; for (int k = 0; k < 3; k++) { q.p[k] = (float)f.p[at][k]; q.n[k] = (float)(n[k] / m * side); } v.push_back(q); }
     }
     return File(v, color);

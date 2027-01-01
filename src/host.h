@@ -3,6 +3,7 @@
 #include "../sdk/planner.h"
 #include "../third_party/modloader/modloader.h"
 #include "plan/edit.h"
+#include "plan/sheet.h"
 #include "plan/sites.h"
 #include <map>
 #include <set>
@@ -16,6 +17,7 @@ extern plan::Pieces pieces; extern plan::Catalog kinds; extern plan::History his
 extern std::string map, title, drawing;                            // map: "" when none is open. drawing: new pieces go on this one
 extern std::set<std::string> hidden, hidden_drawings;              // layers, tabs of the menu in 3D ("exterior/doors") and drawings that are switched off, on the map and in the world
 extern bool holograms, cage, controls_board, controls_world, controls_build, no_trees; extern uintptr_t site;      // no_trees: out of sight while the board is open or one builds in 3D
+extern plan::Sheets sheets; extern std::set<std::string> hidden_sheets;      // from other mods: what their customers want. Those one has hidden, which is kept
 extern std::set<uint32_t> taken;                                   // pieces another mod draws itself
 extern double me[3];
 extern plan::Ground ground;
@@ -41,7 +43,9 @@ void PriceFrom(double (*fn)(const char*));
 bool Tell(const PlanKind& k, std::string* why);
 bool Section(const PlanSection& s, std::string* why);
 bool Form(const PlanForm& f, std::string* why);
+bool Climb(const PlanClimb& c, std::string* why);
 bool Tab(const plan::Tab& t, std::string* why);
+bool Trench(const std::string& type, double depth); double TrenchOf(const std::string& type);      // how deep its trench is, 0: it lies in none
 bool Under(const std::string& type, const std::string& paths, std::string* why);
 double Option(const PlanPiece& p, const char* key);                // as the player has it on this piece, or on the one being drawn
 const std::vector<plan::Warning>& Warnings();                      // Planner's own and what each section's mod found. Worked out again after a change
